@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Der Kartenstapel der Diashow. Jedes Foto kommt pro Durchlauf einmal, bevorzugte dreimal.
@@ -182,11 +183,17 @@ final class Deck<T> {
     /**
      * Die nächsten Fotos als mögliche Partner, ohne die der aktuellen und der vorigen Seite. Am Ende des Stapels
      * helfen schon gezeigte aus, damit kein Hochkantfoto allein bleibt.
+     * Bis zur Hälfte sind Fotos, die preferred erfüllen: Sie stehen vorn und kommen aus dem ganzen restlichen Stapel.
      */
-    List<T> upcoming(int count) {
+    List<T> upcoming(int count, Predicate<T> preferred) {
         Set<T> seen = new HashSet<>(shown());
         seen.addAll(cards.subList(Math.max(0, index - (earlier.isEmpty() ? 0 : earlier.peek())), Math.max(0, index)));
         List<T> next = new ArrayList<>();
+        for (int i = index + span; i < cards.size() && next.size() < count / 2; i++) {
+            if (preferred.test(cards.get(i)) && seen.add(cards.get(i))) {
+                next.add(cards.get(i));
+            }
+        }
         for (int i = index + span; i < cards.size() && next.size() < count; i++) {
             if (seen.add(cards.get(i))) {
                 next.add(cards.get(i));

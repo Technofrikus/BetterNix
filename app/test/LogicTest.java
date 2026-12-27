@@ -3,6 +3,7 @@ package de.technofrikus.rahmen;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -40,7 +41,7 @@ public class LogicTest {
         while (!d.atEnd()) {
             int first = d.move(1);
             check(!d.isArranged(), "neue Seite ist offen");
-            List<Integer> next = d.upcoming(12);
+            List<Integer> next = d.upcoming(12, x -> false);
             int left = 60 - new HashSet<>(all).size() - 1;
             check(next.size() == 12 && (left < 12 || Collections.disjoint(all, next)), "Partner");
             Collections.shuffle(next, random);
@@ -54,10 +55,10 @@ public class LogicTest {
             check(d.move(-1).equals(pages.get(i).get(0)) && d.shown().equals(pages.get(i)), "zurück");
         }
         d.move(1);
-        d.group(d.upcoming(2));
+        d.group(d.upcoming(2, x -> false));
         List<Integer> page = d.shown();
         d.merge(range(0, 61));
-        check(d.shown().equals(page) && d.upcoming(1).get(0) == 60, "Neues nach der Seite");
+        check(d.shown().equals(page) && d.upcoming(1, x -> false).get(0) == 60, "Neues nach der Seite");
         d.remove(page.get(0));
         check(d.shown().equals(page.subList(1, 3)), "erstes Foto der Seite entfernt");
         d.remove(page.get(1));
@@ -66,12 +67,21 @@ public class LogicTest {
         d.jumpTo(page.get(0) == 5 ? 6 : 5);
         check(d.shown().size() == 1 && d.isArranged(), "ausgewähltes Foto allein");
 
+        // Gleicher Tag: nur kommende Fotos, vorn und höchstens die Hälfte, und nach der Collage weg aus dem Stapel
+        d.setSorted(range(0, 100));
+        d.move(1);
+        check(d.upcoming(12, x -> x % 20 == 0).equals(Arrays.asList(20, 40, 60, 80, 1, 2, 3, 4, 5, 6, 7, 8)), "gleicher Tag");
+        check(d.upcoming(4, x -> x > 50).equals(Arrays.asList(51, 52, 1, 2)), "höchstens die Hälfte");
+        d.group(Arrays.asList(40, 80));
+        check(d.shown().equals(Arrays.asList(0, 40, 80)) && d.cards().size() == 100 && d.move(1) == 1, "vorgezogen");
+        check(d.upcoming(4, x -> x % 20 == 0).equals(Arrays.asList(20, 60, 2, 3)), "Gezeigtes nicht noch einmal");
+
         // Bevorzugte Fotos kommen mehrfach, aber nie auf einer Seite oder zwei Seiten hintereinander
         d.setShuffled(range(0, 60), new HashSet<>(range(0, 10)));
         List<Integer> before = new ArrayList<>();
         while (!d.atEnd()) {
             d.move(1);
-            d.group(d.upcoming(2));
+            d.group(d.upcoming(2, x -> false));
             check(new HashSet<>(d.shown()).size() == d.shown().size(), "doppelt auf einer Seite");
             check(d.atEnd() || Collections.disjoint(before, d.shown()), "auf zwei Seiten hintereinander");
             before = d.shown();

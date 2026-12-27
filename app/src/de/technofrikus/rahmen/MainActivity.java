@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Startbildschirm: Diashow, Tasten und Menüs. */
@@ -43,13 +44,16 @@ public class MainActivity extends Activity {
     private static final String TAG = "Rahmen";
     private static final int FADE_MS = 1200;
     private static final int RETRY_MS = 5000;
+    /** Wie oft eine Collage Fotos vom selben Tag bevorzugt. */
+    private static final int SAME_DAY_PERCENT = 67;
     private static final int QR_CELL = 16;
     private static final long QR_CLOSE_MS = 10 * 60_000L;
     /** Um diese Uhrzeit beginnt für den Rahmen ein neuer Tag. */
     private static final long DAY_START_MS = 4 * 3_600_000L;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Deck<File> deck = new Deck<>(new Random());
+    private final Random random = new Random();
+    private final Deck<File> deck = new Deck<>(random);
     private final Runnable advance = () -> show(1);
     private final Runnable hideHint = () -> this.hint.setVisibility(View.GONE);
     private final Runnable closeQr = this::closeQr;
@@ -731,7 +735,8 @@ public class MainActivity extends Activity {
         }
         int mode = settings.get(Settings.Key.LAYOUT);
         boolean exact = deck.isArranged();
-        List<File> others = exact ? deck.shown().subList(1, deck.shown().size()) : deck.upcoming(Collage.LOOKAHEAD);
+        List<File> others = exact ? deck.shown().subList(1, deck.shown().size()) : deck.upcoming(Collage.LOOKAHEAD,
+                random.nextInt(100) < SAME_DAY_PERCENT ? sameDay(file) : photo -> false);
         int id = ++request;
         loader.post(() -> {
             if (id != request) {
@@ -748,7 +753,11 @@ public class MainActivity extends Activity {
                     ui.postDelayed(advance, deck.size() == 0 ? RETRY_MS : 200);
                     return;
                 }
-                Log.i(TAG, "Bild " + file.getName() + ", " + library.title(view) + ": " + deck.size());
+                StringBuilder names = new StringBuilder();
+                for (File shown : result.files) {
+                    names.append(shown.getName()).append(' ');
+                }
+                Log.i(TAG, "Bild " + names + "aus " + library.title(view) + ": " + deck.size());
                 if (file.equals(deck.current())) { // der Abgleich kann es gerade entfernt haben
                     deck.group(result.files.subList(1, result.files.size()));
                 }
@@ -757,10 +766,18 @@ public class MainActivity extends Activity {
                 fadeTo(result.bitmap);
                 schedule();
                 if (mode != Collage.WHOLE) {
-                    prepareNext(deck.upcoming(Collage.LOOKAHEAD), 0, id);
+                    List<File> next = deck.upcoming(1, photo -> false);
+                    if (!next.isEmpty()) {
+                        prepareNext(deck.upcoming(Collage.LOOKAHEAD, sameDay(next.get(0))), 0, id);
+                    }
                 }
             });
         });
+    }
+
+    private static Predicate<File> sameDay(File photo) {
+        String day = Library.day(photo);
+        return other -> !day.isEmpty() && day.equals(Library.day(other));
     }
 
     /** Ein Foto nach dem anderen, damit die Übersicht dazwischen ihre Bilder laden kann. */

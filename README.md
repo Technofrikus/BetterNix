@@ -155,6 +155,8 @@ einzeln, Vollbild / einzeln, ganzes Foto).
 - **Auswahl:** Zum nächsten Foto kommen passende aus den 12 folgenden. Kein Foto verliert mehr als 23 % (allein 26 %).
   Am Ende eines Durchlaufs helfen schon gezeigte Fotos als Partner aus. Wie oft ein, zwei, drei oder vier
   Fotos angestrebt werden, steht in `Collage.SHARE`
+- **Selber Tag:** In zwei von drei Fällen haben Fotos vom selben Tag Vorrang, sie dürfen auch von weiter hinten kommen
+  (`MainActivity.SAME_DAY_PERCENT`). Nur bei iCloud-Fotos, dort steht das Datum im Dateinamen
 - **Gesichter:** Der Ausschnitt richtet sich nach ihnen. Passt ein erkanntes Gesicht nicht ganz hinein, kommt eine andere
   Kombination dran, zur Not das ganze Foto vor unscharfem Hintergrund
 - **Zurück** zeigt dieselbe Collage noch einmal. In der Bildübersicht ausgewählte Fotos erscheinen allein
