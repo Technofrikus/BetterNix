@@ -5,8 +5,8 @@ import java.util.List;
 
 /**
  * Teilt den Bildschirm in Spalten mit je einem oder zwei Fotos und legt die Ausschnitte fest.
- * Die Spalten sind so breit, dass alle Fotos etwa gleich viel verlieren. Ohne Android-Klassen, damit es auf dem Mac
- * testbar bleibt (tools/LayoutTest.java).
+ * Die Spalten sind so breit, dass alle Fotos etwa gleich viel verlieren. Ohne Android-Klassen,
+ * Tests in app/test.
  */
 final class Layout {
     /** Schwarzer Trennstrich in Pixeln. */

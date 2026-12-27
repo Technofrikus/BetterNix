@@ -31,6 +31,51 @@ public class LogicTest {
         }
     }
 
+    /** Ein Durchlauf mit zufällig großen Seiten: Jedes Foto kommt einmal, Zurückblättern zeigt dieselben Seiten. */
+    static void pages(Random random) {
+        Deck<Integer> d = new Deck<>(random);
+        d.setShuffled(range(0, 60), new HashSet<>());
+        List<List<Integer>> pages = new ArrayList<>();
+        List<Integer> all = new ArrayList<>();
+        while (!d.atEnd()) {
+            int first = d.move(1);
+            check(!d.isArranged(), "neue Seite ist offen");
+            List<Integer> next = d.upcoming(12);
+            Collections.shuffle(next, random);
+            d.group(new ArrayList<>(next.subList(0, Math.min(next.size(), random.nextInt(4)))));
+            check(d.shown().get(0) == first && d.isArranged(), "Seite steht fest");
+            pages.add(d.shown());
+            all.addAll(d.shown());
+        }
+        check(all.size() == 60 && new HashSet<>(all).size() == 60, "jedes Foto einmal");
+        for (int i = pages.size() - 2; i >= 0; i--) {
+            check(d.move(-1).equals(pages.get(i).get(0)) && d.shown().equals(pages.get(i)), "zurück");
+        }
+        d.move(1);
+        d.group(d.upcoming(2));
+        List<Integer> page = d.shown();
+        d.merge(range(0, 61));
+        check(d.shown().equals(page) && d.upcoming(1).get(0) == 60, "Neues nach der Seite");
+        d.remove(page.get(0));
+        check(d.shown().equals(page.subList(1, 3)), "erstes Foto der Seite entfernt");
+        d.remove(page.get(1));
+        d.remove(page.get(2));
+        check(d.move(1) == 60, "ganze Seite entfernt");
+        d.jumpTo(page.get(0) == 5 ? 6 : 5);
+        check(d.shown().size() == 1 && d.isArranged(), "ausgewähltes Foto allein");
+
+        // Bevorzugte Fotos kommen mehrfach, aber nie auf einer Seite oder zwei Seiten hintereinander
+        d.setShuffled(range(0, 60), new HashSet<>(range(0, 10)));
+        List<Integer> before = new ArrayList<>();
+        while (!d.atEnd()) {
+            d.move(1);
+            d.group(d.upcoming(2));
+            check(new HashSet<>(d.shown()).size() == d.shown().size(), "doppelt auf einer Seite");
+            check(d.atEnd() || Collections.disjoint(before, d.shown()), "auf zwei Seiten hintereinander");
+            before = d.shown();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         for (int seed = 0; seed < 300; seed++) {
             Deck<Integer> d = new Deck<>(new Random(seed));
@@ -82,6 +127,10 @@ public class LogicTest {
             check(one.move(1) == 0 && one.move(1) == 0 && one.move(-1) == 0, "einzelnes Foto");
             one.merge(new ArrayList<>());
             check(one.current() == null && one.move(1) == null, "geleert");
+        }
+
+        for (int seed = 0; seed < 300; seed++) {
+            pages(new Random(seed));
         }
 
         // 21.6.2026 und 21.12.2026, Sonnenhöchststand bei 10° Ost um etwa 11:20 UTC

@@ -5,9 +5,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Prüft die Aufteilung der Collagen mit zufälligen Fotos, ohne Android. Aufruf im Projektordner:
- * javac -d /tmp/layout app/src/de/technofrikus/rahmen/Layout.java tools/LayoutTest.java &&
- * java -cp /tmp/layout de.technofrikus.rahmen.LayoutTest
+ * Prüft die Aufteilung der Collagen mit zufälligen Fotos, Start mit app/test.sh.
  */
 public final class LayoutTest {
     private static final int W = 1920;

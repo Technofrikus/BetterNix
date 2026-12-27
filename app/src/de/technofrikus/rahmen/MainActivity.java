@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.Supplier;
 
 /** Startbildschirm: Diashow, Tasten und Menüs. */
 public class MainActivity extends Activity {
@@ -63,6 +64,8 @@ public class MainActivity extends Activity {
     private Power power;
     private Sync sync;
     private AlbumServer server;
+    /** Nur im loader-Thread benutzen. */
+    private Collage collage;
 
     private FrameLayout root;
     private ImageView front;
@@ -81,6 +84,9 @@ public class MainActivity extends Activity {
     private String overviewView = Library.ALL;
     private List<File> overviewFiles = new ArrayList<>();
     private volatile int request;
+    /** Plätze der gezeigten Fotos, passend zu shownFiles. */
+    private List<String> shownPlaces = new ArrayList<>();
+    private List<File> shownFiles = new ArrayList<>();
     private boolean paused;
     private boolean visible;
     private boolean wifiAdb;
@@ -96,6 +102,7 @@ public class MainActivity extends Activity {
         loaderThread = new HandlerThread("loader");
         loaderThread.start();
         loader = new Handler(loaderThread.getLooper());
+        loader.post(() -> collage = new Collage(new Faces(getApplicationContext())));
         thumbThread = new HandlerThread("vorschau", Process.THREAD_PRIORITY_BACKGROUND);
         thumbThread.start();
         thumbLoader = new Handler(thumbThread.getLooper());
@@ -390,6 +397,10 @@ public class MainActivity extends Activity {
                 deck.jumpTo(current);
             }
         }
+        if (key == Settings.Key.LAYOUT) {
+            deck.separate();
+            show(0);
+        }
         applySettings();
     }
 
@@ -455,8 +466,7 @@ public class MainActivity extends Activity {
     }
 
     private void openPhotoMenu() {
-        File photo = deck.current();
-        if (photo == null) {
+        if (deck.current() == null || shownFiles.isEmpty()) {
             return;
         }
         List<Menu.Row> rows = new ArrayList<>();
@@ -465,6 +475,26 @@ public class MainActivity extends Activity {
             closeOverlays();
             hint(paused ? "Pause" : "Weiter");
         }));
+        if (shownFiles.size() == 1) {
+            addPhotoRows(rows, shownFiles.get(0));
+            menu.open("Dieses Bild", rows, describe(shownFiles.get(0)), this::closeOverlays);
+        } else {
+            for (int i = 0; i < shownFiles.size(); i++) {
+                File photo = shownFiles.get(i);
+                String title = "Foto " + shownPlaces.get(i);
+                rows.add(Menu.Row.action(() -> title + " …", () -> {
+                    List<Menu.Row> photoRows = new ArrayList<>();
+                    addPhotoRows(photoRows, photo);
+                    menu.open(title, photoRows, describe(photo), this::openPhotoMenu);
+                }));
+            }
+            int count = shownFiles.size();
+            menu.open("Diese Bilder", rows, () -> count + " Fotos", this::closeOverlays);
+        }
+        schedule();
+    }
+
+    private void addPhotoRows(List<Menu.Row> rows, File photo) {
         rows.add(Menu.Row.action(() -> library.isFavorite(photo) ? "Aus den Favoriten nehmen" : "Zu den Favoriten", () -> {
             library.toggleFavorite(photo);
             refreshDeck();
@@ -478,8 +508,10 @@ public class MainActivity extends Activity {
             hint(library.isHidden(photo) ? "Ausgeblendet" : "Wieder eingeblendet");
             show(1);
         }));
-        menu.open("Dieses Bild", rows, () -> library.describe(photo), this::closeOverlays);
-        schedule();
+    }
+
+    private Supplier<String> describe(File photo) {
+        return () -> library.describe(photo);
     }
 
     /** Zeigt den QR-Code zur Seite des Rahmens, auf der man einen Album-Link einfügt. */
@@ -681,7 +713,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Lädt das Bild im Abstand step zum aktuellen und blendet es über. */
+    /** Lädt die nächste (1), vorige (-1) oder aktuelle (0) Seite und blendet sie über. */
     private void show(int step) {
         ui.removeCallbacks(advance);
         if (deck.size() == 0 || step > 0 && deck.atEnd()) {
@@ -697,27 +729,50 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        int mode = settings.get(Settings.Key.LAYOUT);
+        boolean exact = deck.isArranged();
+        List<File> others = exact ? deck.shown().subList(1, deck.shown().size()) : deck.upcoming(Collage.LOOKAHEAD);
         int id = ++request;
         loader.post(() -> {
             if (id != request) {
                 return; // schon weitergeblättert
             }
-            Bitmap bitmap = Photo.load(file, 1920, 1080);
+            Collage.Result result = collage.create(file, others, exact, mode, 1920, 1080);
             ui.post(() -> {
                 if (id != request) {
                     return;
                 }
-                if (bitmap == null) {
+                if (result == null) {
                     Log.w(TAG, "Nicht lesbar: " + file.getName());
                     deck.remove(file);
                     ui.postDelayed(advance, deck.size() == 0 ? RETRY_MS : 200);
                     return;
                 }
                 Log.i(TAG, "Bild " + file.getName() + ", " + library.title(view) + ": " + deck.size());
-                fadeTo(bitmap);
+                if (file.equals(deck.current())) { // der Abgleich kann es gerade entfernt haben
+                    deck.group(result.files.subList(1, result.files.size()));
+                }
+                shownFiles = result.files;
+                shownPlaces = result.places;
+                fadeTo(result.bitmap);
                 schedule();
+                if (mode != Collage.WHOLE) {
+                    prepareNext(deck.upcoming(Collage.LOOKAHEAD), 0, id);
+                }
             });
         });
+    }
+
+    /** Ein Foto nach dem anderen, damit die Übersicht dazwischen ihre Bilder laden kann. */
+    private void prepareNext(List<File> photos, int at, int id) {
+        if (at < photos.size()) {
+            loader.post(() -> {
+                if (id == request) {
+                    collage.prepare(photos.get(at));
+                    prepareNext(photos, at + 1, id);
+                }
+            });
+        }
     }
 
     private void fadeTo(Bitmap bitmap) {

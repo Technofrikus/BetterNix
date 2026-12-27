@@ -23,14 +23,21 @@ final class Collage {
     /** Kombinationen, für die höchstens nach Gesichtern gesucht wird (kostet beim ersten Mal Zeit). */
     private static final int MAX_TRIES = 6;
 
-    /** Fertiges Bild und die Fotos darauf, das angeforderte zuerst. */
+    /** Darstellung wie in Settings.Key.LAYOUT. */
+    static final int SEVERAL = 0;
+    static final int FILLED = 1;
+    static final int WHOLE = 2;
+
+    /** Fertiges Bild und die Fotos darauf mit ihrem Platz ("links oben"), das angeforderte zuerst. */
     static final class Result {
         final Bitmap bitmap;
         final List<File> files;
+        final List<String> places;
 
-        Result(Bitmap bitmap, List<File> files) {
+        Result(Bitmap bitmap, List<File> files, List<String> places) {
             this.bitmap = bitmap;
             this.files = files;
+            this.places = places;
         }
     }
 
@@ -43,24 +50,25 @@ final class Collage {
 
     /**
      * Zeigt first, wenn es passt zusammen mit Fotos aus others. Null, wenn first nicht lesbar ist.
+     * Mit exact kommen genau die Fotos aus others dazu (Zurückblättern).
      * Lässt sich nichts zuschneiden, ohne Gesichter zu verlieren, kommt first ganz vor unscharfem Hintergrund.
      */
-    Result create(File first, List<File> others, int width, int height) {
+    Result create(File first, List<File> others, boolean exact, int mode, int width, int height) {
         double aspect = Photo.aspect(first);
         if (aspect <= 0) {
             return null;
         }
-        if (faces.available()) {
+        if (mode != WHOLE && faces.available()) {
             List<File> partners = new ArrayList<>();
             List<Double> aspects = new ArrayList<>();
-            for (File file : others.subList(0, Math.min(LOOKAHEAD, others.size()))) {
+            for (File file : mode == SEVERAL ? others : new ArrayList<File>()) {
                 double a = file.equals(first) || partners.contains(file) ? 0 : Photo.aspect(file);
                 if (a > 0) {
                     partners.add(file);
                     aspects.add(a);
                 }
             }
-            for (int count : counts(partners.size() + 1)) {
+            for (int count : exact ? Collections.singletonList(partners.size() + 1) : counts(partners.size() + 1)) {
                 Result result = compose(first, aspect, partners, aspects, count, width, height);
                 if (result != null) {
                     return result;
@@ -68,7 +76,14 @@ final class Collage {
             }
         }
         Bitmap whole = Photo.load(first, width, height);
-        return whole == null ? null : new Result(whole, Collections.singletonList(first));
+        return whole == null ? null : new Result(whole, Collections.singletonList(first), Collections.singletonList(""));
+    }
+
+    /** Sucht Gesichter vorab, damit das nächste Bild schneller kommt. */
+    void prepare(File file) {
+        if (faces.available()) {
+            faces.of(file);
+        }
     }
 
     /** Gewünschte Anzahl zuerst, danach die übrigen: lieber weniger Fotos als mehr. */
@@ -95,7 +110,13 @@ final class Collage {
         for (List<Integer> group : groups(partners.size(), count - 1)) {
             List<Integer> order = new ArrayList<>(group);
             order.add(-1); // steht für first
-            Collections.shuffle(order, random);
+            // Dieselben Fotos liegen immer gleich, auch beim Zurückblättern
+            Collections.sort(order, (a, b) -> name(a, first, partners).compareTo(name(b, first, partners)));
+            StringBuilder names = new StringBuilder();
+            for (int i : order) {
+                names.append(name(i, first, partners));
+            }
+            Collections.shuffle(order, new Random(names.toString().hashCode()));
             double[] shapes = new double[count];
             for (int i = 0; i < count; i++) {
                 shapes[i] = order.get(i) < 0 ? firstAspect : aspects.get(order.get(i));
@@ -126,13 +147,31 @@ final class Collage {
                 Bitmap bitmap = cells == null ? null : draw(files, cells, width, height);
                 if (bitmap != null) {
                     Log.i(TAG, count + " Fotos in " + split.length + " Spalten");
-                    files.remove(first);
-                    files.add(0, first);
-                    return new Result(bitmap, files);
+                    List<String> places = places(split);
+                    int at = files.indexOf(first);
+                    files.add(0, files.remove(at));
+                    places.add(0, places.remove(at));
+                    return new Result(bitmap, files, places);
                 }
             }
         }
         return null;
+    }
+
+    private static String name(int i, File first, List<File> partners) {
+        return (i < 0 ? first : partners.get(i)).getName();
+    }
+
+    private static List<String> places(int[] columns) {
+        String[][] names = {{""}, {"links", "rechts"}, {"links", "Mitte", "rechts"},
+                {"ganz links", "halb links", "halb rechts", "ganz rechts"}};
+        List<String> places = new ArrayList<>();
+        for (int c = 0; c < columns.length; c++) {
+            for (int row = 0; row < columns[c]; row++) {
+                places.add(names[columns.length - 1][c] + (columns[c] == 1 ? "" : row == 0 ? " oben" : " unten"));
+            }
+        }
+        return places;
     }
 
     /** Alle Auswahlen von size aus den Nummern 0 bis n-1, frühere Fotos zuerst. */

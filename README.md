@@ -11,6 +11,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Nixplay ist deaktiviert, ein vollständiges Backup vom Originalzustand liegt in `backup/`
 - Der Rahmen hängt im Hauptnetz (`192.168.177.49`), Zugriff und App-Update über WLAN funktionieren
 - Gezeigt werden Fotos aus geteilten iCloud-Alben, der Rahmen gleicht sie alle 30 Minuten ab
+- Bildschirmfüllend, auch zwei bis vier Fotos zusammen, der Zuschnitt achtet auf Gesichter
 - Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
@@ -136,11 +137,38 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `Daylight.java` | Sonnenstand, Nachtzeiten, Saison |
 | `AlbumServer.java`, `Qr.java` | Seite zum Hinzufügen eines Albums und ihr QR-Code |
 | `Photo.java` | Laden, Drehen und Einpassen der Bilder |
+| `Collage.java` | Stellt ein bis vier Fotos zu einem Bild zusammen |
+| `Layout.java` | Rechnet Spalten und Ausschnitte aus, ohne Android |
+| `Faces.java` | Gesichtserkennung mit YuNet und Speicher für die Ergebnisse |
 | `Sync.java` | Abgleich der iCloud-Alben: Zeitplan, Laden, Löschen |
 | `ICloudAlbum.java` | Liest ein geteiltes iCloud-Album über seinen Link |
 | `WifiAdb.java` | Schalter für ADB über WLAN |
 
-`app/test.sh` prüft Reihenfolge, Zeitlogik und QR-Code am Mac, ohne Rahmen.
+`app/test.sh` prüft Reihenfolge, Collagen, Zeitlogik und QR-Code am Mac, ohne Rahmen.
+
+### Vollbild und Collagen
+
+Der Bildschirm wird ohne Rand gefüllt: mit einem Querformat oder mit zwei bis vier Fotos in Spalten, getrennt
+durch 6 Pixel breite schwarze Striche. Umschalten im Zahnrad-Menü unter „Darstellung“ (mehrere Fotos /
+einzeln, Vollbild / einzeln, ganzes Foto).
+
+- **Auswahl:** Zum nächsten Foto kommen passende aus den 12 folgenden. Kein Foto verliert mehr als 23 % (allein 26 %).
+  Wie oft ein, zwei, drei oder vier Fotos angestrebt werden, steht in `Collage.SHARE`
+- **Gesichter:** Der Ausschnitt richtet sich nach ihnen. Passt ein erkanntes Gesicht nicht ganz hinein, kommt eine andere
+  Kombination dran, zur Not das ganze Foto vor unscharfem Hintergrund
+- **Zurück** zeigt dieselbe Collage noch einmal. In der Bildübersicht ausgewählte Fotos erscheinen allein
+- **Bei mehreren Fotos** fragt OK zuerst, welches Foto gemeint ist (Favorit, ausblenden)
+
+Die Erkennung läuft vollständig auf dem Rahmen, Ergebnisse stehen im App-Speicher in `gesichter.txt`. Verglichen am
+27.12.2026 mit 364 alten Nixplay-Fotos im Emulator, Maßstab war Apples Vision (378 Gesichter):
+
+| | gefunden |
+|---|---|
+| `android.media.FaceDetector` (in Android eingebaut) | 52 % |
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (`assets/gesichter.onnx`, MIT) | 97 % |
+
+YuNet braucht OpenCV 4.13.0 (Apache 2.0). `app/build.sh` lädt es beim ersten Mal von Maven Central (116 MB), prüft
+die Prüfsumme und legt den nötigen Teil in `app/libs/` ab. Die App wird dadurch rund 10 MB groß.
 
 ### iCloud-Alben
 

@@ -12,6 +12,7 @@ final class Settings {
         NIGHT("night", "Nachtruhe", 4, "aus", "21 bis 6 Uhr", "22 bis 6 Uhr", "22 bis 7 Uhr", "23 bis 6 Uhr",
                 "23 bis 7 Uhr", "0 bis 7 Uhr"),
         ORDER("order", "Reihenfolge", 0, "Zufall", "nach Datum"),
+        LAYOUT("layout", "Darstellung", 0, "mehrere Fotos", "einzeln, Vollbild", "einzeln, ganzes Foto"),
         CLOCK("clock", "Uhrzeit", 0, "Aus", "An"),
         ADB("adb", "WLAN-ADB (bis Neustart)", 0, "Aus", "An");
 

@@ -1,8 +1,10 @@
 package de.technofrikus.rahmen;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.Set;
 
 /**
  * Der Kartenstapel der Diashow. Jedes Foto kommt pro Durchlauf einmal, bevorzugte dreimal.
+ * Mehrere Karten können zusammen eine Seite bilden, sie liegen dann ab index hintereinander.
  * Ohne Android-Klassen, Tests in app/test.
  */
 final class Deck<T> {
@@ -23,6 +26,12 @@ final class Deck<T> {
     private final Random random;
     private final List<T> cards = new ArrayList<>();
     private int index = -1;
+    /** Karten auf der aktuellen Seite. */
+    private int span = 1;
+    /** Die aktuelle Seite steht fest und soll nicht neu zusammengestellt werden. */
+    private boolean arranged;
+    /** Größen der vorigen Seiten, die letzte zuerst. */
+    private final Deque<Integer> earlier = new ArrayDeque<>();
 
     Deck(Random random) {
         this.random = random;
@@ -32,12 +41,12 @@ final class Deck<T> {
     void setSorted(List<T> photos) {
         cards.clear();
         cards.addAll(photos);
-        index = -1;
+        restart();
     }
 
     /** Mischt neu. fresh kommt dreimal, gleichmäßig verteilt, solange es weniger als die Hälfte ist. */
     void setShuffled(Collection<T> photos, Set<T> fresh) {
-        T last = current();
+        List<T> last = shown();
         List<T> shuffled = new ArrayList<>(photos);
         Collections.shuffle(shuffled, random);
         int preferred = 0;
@@ -45,7 +54,7 @@ final class Deck<T> {
             preferred += fresh.contains(photo) ? 1 : 0;
         }
         cards.clear();
-        index = -1;
+        restart();
         if (preferred * 2 >= shuffled.size()) {
             cards.addAll(shuffled);
         } else {
@@ -62,11 +71,17 @@ final class Deck<T> {
         }
         // Nicht zweimal dasselbe direkt hintereinander, auch nicht über das Ende des Stapels hinweg
         for (int i = 0; i < cards.size(); i++) {
-            T before = i == 0 ? last : cards.get(i - 1);
-            for (int j = i + 1; j < cards.size() && cards.get(i).equals(before); j++) {
+            List<T> before = i == 0 ? last : cards.subList(i - 1, i);
+            for (int j = i + 1; j < cards.size() && before.contains(cards.get(i)); j++) {
                 Collections.swap(cards, i, j);
             }
         }
+    }
+
+    private void restart() {
+        index = -1;
+        earlier.clear();
+        separate();
     }
 
     /** Streut Fotos zusätzlich unter die nächsten Bilder, wenn genug andere da sind. */
@@ -82,9 +97,9 @@ final class Deck<T> {
     }
 
     private void insertSoon(T photo, int range) {
-        int span = Math.min(range, cards.size() - index - 1) + 1;
+        int places = Math.min(range, cards.size() - index - span) + 1;
         for (int attempt = 0; attempt < 10; attempt++) {
-            int at = index + 1 + random.nextInt(span);
+            int at = index + span + random.nextInt(places);
             boolean doubled = at > 0 && cards.get(at - 1).equals(photo)
                     || at < cards.size() && cards.get(at).equals(photo);
             if (!doubled) {
@@ -102,7 +117,7 @@ final class Deck<T> {
         List<T> fresh = new ArrayList<>(added);
         Collections.shuffle(fresh, random);
         if (fresh.size() <= SHOW_NEXT) {
-            cards.addAll(index + 1, fresh);
+            cards.addAll(index + span, fresh);
         } else {
             for (T photo : fresh) {
                 insertSoon(photo, Integer.MAX_VALUE);
@@ -113,17 +128,21 @@ final class Deck<T> {
     private void retain(Set<T> allowed) {
         List<T> kept = new ArrayList<>();
         int position = -1;
+        int onPage = 0;
         for (int i = 0; i < cards.size(); i++) {
             if (allowed.contains(cards.get(i))) {
                 kept.add(cards.get(i));
-                if (i <= index) {
+                if (i < index || i < index + span && onPage++ == 0) {
                     position = kept.size() - 1;
                 }
+            } else if (i < index) {
+                earlier.clear();
             }
         }
         cards.clear();
         cards.addAll(kept);
         index = position;
+        span = Math.max(1, onPage);
     }
 
     void remove(T photo) {
@@ -133,30 +152,96 @@ final class Deck<T> {
     }
 
     boolean atEnd() {
-        return index >= cards.size() - 1;
+        return index + span >= cards.size();
     }
 
-    /** Blättert um step weiter (im Kreis) und liefert das Foto, null bei leerem Stapel. */
+    /** Blättert um eine Seite vor (1) oder zurück (-1), im Kreis. Liefert ihr erstes Foto, null bei leerem Stapel. */
     T move(int step) {
         if (cards.isEmpty()) {
             return null;
         }
-        index = Math.floorMod(Math.max(index, step > 0 ? -1 : 0) + step, cards.size());
+        if (step > 0) {
+            if (index >= 0) {
+                earlier.push(span);
+            }
+            index += span;
+            if (index >= cards.size()) {
+                index = 0;
+                earlier.clear();
+            }
+            separate();
+        } else if (step < 0) {
+            span = earlier.isEmpty() ? 1 : earlier.pop();
+            index = Math.floorMod(Math.max(index, 0) - span, cards.size());
+            arranged = true;
+        }
+        index = Math.max(index, 0);
         return cards.get(index);
+    }
+
+    /** Die nächsten Fotos als mögliche Partner, ohne die der aktuellen und der vorigen Seite. */
+    List<T> upcoming(int count) {
+        Set<T> seen = new HashSet<>(shown());
+        seen.addAll(cards.subList(Math.max(0, index - (earlier.isEmpty() ? 0 : earlier.peek())), Math.max(0, index)));
+        List<T> next = new ArrayList<>();
+        for (int i = index + span; i < cards.size() && next.size() < count; i++) {
+            if (seen.add(cards.get(i))) {
+                next.add(cards.get(i));
+            }
+        }
+        return next;
+    }
+
+    /** Zeigt partners zusammen mit dem aktuellen Foto: Sie rücken nach vorn und kommen nicht noch einmal. */
+    void group(List<T> partners) {
+        if (index < 0) {
+            return;
+        }
+        span = 1;
+        arranged = true;
+        for (T partner : partners) {
+            int at = cards.subList(index + span, cards.size()).indexOf(partner);
+            if (at >= 0) {
+                cards.add(index + span, cards.remove(index + span + at));
+                span++;
+            }
+        }
+        // Durch das Vorziehen kann ein gezeigtes Foto an den Anfang der nächsten Seite geraten
+        int next = index + span;
+        for (int i = next + 1; i < cards.size() && shown().contains(cards.get(next)); i++) {
+            Collections.swap(cards, next, i);
+        }
+    }
+
+    /** Die aktuelle Seite darf neu zusammengestellt werden. */
+    void separate() {
+        span = 1;
+        arranged = false;
+    }
+
+    boolean isArranged() {
+        return arranged;
+    }
+
+    /** Alle Fotos der aktuellen Seite. */
+    List<T> shown() {
+        return index < 0 ? new ArrayList<>() : new ArrayList<>(cards.subList(index, Math.min(index + span, cards.size())));
     }
 
     T current() {
         return index < 0 || index >= cards.size() ? null : cards.get(index);
     }
 
-    /** Stellt das Foto als nächstes Bild ein, falls es nicht schon das aktuelle ist. */
+    /** Stellt das Foto als nächstes Bild ein und zeigt es allein. */
     void jumpTo(T photo) {
         if (!photo.equals(current())) {
             int at = cards.indexOf(photo);
             if (at >= 0) {
                 index = at;
+                earlier.clear();
             }
         }
+        group(Collections.emptyList());
     }
 
     int size() {
