@@ -153,7 +153,8 @@ durch 6 Pixel breite schwarze Striche. Umschalten im Zahnrad-Menü unter „Dars
 einzeln, Vollbild / einzeln, ganzes Foto).
 
 - **Auswahl:** Zum nächsten Foto kommen passende aus den 12 folgenden. Kein Foto verliert mehr als 23 % (allein 26 %).
-  Wie oft ein, zwei, drei oder vier Fotos angestrebt werden, steht in `Collage.SHARE`
+  Am Ende eines Durchlaufs helfen schon gezeigte Fotos als Partner aus. Wie oft ein, zwei, drei oder vier
+  Fotos angestrebt werden, steht in `Collage.SHARE`
 - **Gesichter:** Der Ausschnitt richtet sich nach ihnen. Passt ein erkanntes Gesicht nicht ganz hinein, kommt eine andere
   Kombination dran, zur Not das ganze Foto vor unscharfem Hintergrund
 - **Zurück** zeigt dieselbe Collage noch einmal. In der Bildübersicht ausgewählte Fotos erscheinen allein

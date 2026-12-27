@@ -171,20 +171,28 @@ final class Deck<T> {
             }
             separate();
         } else if (step < 0) {
-            span = earlier.isEmpty() ? 1 : earlier.pop();
+            arranged = !earlier.isEmpty();
+            span = arranged ? earlier.pop() : 1;
             index = Math.floorMod(Math.max(index, 0) - span, cards.size());
-            arranged = true;
         }
         index = Math.max(index, 0);
         return cards.get(index);
     }
 
-    /** Die nächsten Fotos als mögliche Partner, ohne die der aktuellen und der vorigen Seite. */
+    /**
+     * Die nächsten Fotos als mögliche Partner, ohne die der aktuellen und der vorigen Seite. Am Ende des Stapels
+     * helfen schon gezeigte aus, damit kein Hochkantfoto allein bleibt.
+     */
     List<T> upcoming(int count) {
         Set<T> seen = new HashSet<>(shown());
         seen.addAll(cards.subList(Math.max(0, index - (earlier.isEmpty() ? 0 : earlier.peek())), Math.max(0, index)));
         List<T> next = new ArrayList<>();
         for (int i = index + span; i < cards.size() && next.size() < count; i++) {
+            if (seen.add(cards.get(i))) {
+                next.add(cards.get(i));
+            }
+        }
+        for (int i = 0; i < index && next.size() < count; i++) {
             if (seen.add(cards.get(i))) {
                 next.add(cards.get(i));
             }
@@ -203,6 +211,9 @@ final class Deck<T> {
             int at = cards.subList(index + span, cards.size()).indexOf(partner);
             if (at >= 0) {
                 cards.add(index + span, cards.remove(index + span + at));
+                span++;
+            } else if (cards.contains(partner)) {
+                cards.add(index + span, partner); // ausgeholfen
                 span++;
             }
         }

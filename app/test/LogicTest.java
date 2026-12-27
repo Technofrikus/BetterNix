@@ -41,13 +41,15 @@ public class LogicTest {
             int first = d.move(1);
             check(!d.isArranged(), "neue Seite ist offen");
             List<Integer> next = d.upcoming(12);
+            int left = 60 - new HashSet<>(all).size() - 1;
+            check(next.size() == 12 && (left < 12 || Collections.disjoint(all, next)), "Partner");
             Collections.shuffle(next, random);
             d.group(new ArrayList<>(next.subList(0, Math.min(next.size(), random.nextInt(4)))));
             check(d.shown().get(0) == first && d.isArranged(), "Seite steht fest");
             pages.add(d.shown());
             all.addAll(d.shown());
         }
-        check(all.size() == 60 && new HashSet<>(all).size() == 60, "jedes Foto einmal");
+        check(new HashSet<>(all).size() == 60 && new HashSet<>(all.subList(0, 45)).size() == 45, "jedes Foto kommt dran");
         for (int i = pages.size() - 2; i >= 0; i--) {
             check(d.move(-1).equals(pages.get(i).get(0)) && d.shown().equals(pages.get(i)), "zurück");
         }
