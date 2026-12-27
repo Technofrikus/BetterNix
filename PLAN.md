@@ -1,6 +1,6 @@
 # Plan: Fotos, Organisation, Sensor und Startlogo
 
-Stand: 27.12.2026. Schritte 1 bis 3 sind erledigt, der Rahmen zeigt das iCloud-Album.
+Stand: 27.12.2026. Alles bis auf das Startlogo (Schritt 7) ist umgesetzt. Bedienung und Technik stehen in der README.
 
 ## Idee in einem Satz
 
@@ -27,8 +27,8 @@ Testalbum mit 6 Fotos, abgerufen mit `tools/album-test.py` vom Mac:
   Fotos entstanden sind
 
 Der Abgleich auf dem Rahmen ist ebenfalls getestet: Laden, Nachladen, Aufräumen, falscher Link, kein Internet.
-Noch nicht getestet: Videos, große Alben, echte Änderungen im Album, Beisteuern durch andere Personen, Start nach
-dem Ausschalten mit falscher Uhrzeit.
+Hinzufügen durch andere und der Start nach dem Ausschalten sind inzwischen ebenfalls erprobt. Noch nicht getestet:
+Videos und große Alben.
 
 ## iCloud: was geht
 
@@ -68,14 +68,6 @@ Regeln für die Auswahl:
 3. **Keine Wiederholung,** bis alle aktiven Fotos einmal dran waren (neue Fotos ausgenommen)
 4. **Ausblenden und Favorit** per Fernbedienung. Ausblenden gilt nur für den Rahmen, im Album bleibt das Foto
 
-### Bedienung (Vorschlag)
-
-- Mehrere geteilte Alben statt Unteralben, jedes mit eigenem Link und eigenen Teilnehmern
-- Taste Bilderstapel öffnet eine Albumauswahl, OK zeigt nur dieses Album, noch einmal Bilderstapel die Bildübersicht
-- Feste Kacheln „Alle“ und „Favoriten“, am nächsten Morgen springt der Rahmen auf „Alle“ zurück
-- Im Zahnrad-Menü pro Album: An, Aus oder Saison (Zeitraum)
-- „Album hinzufügen“: Der Rahmen zeigt einen QR-Code, das iPhone öffnet eine Seite vom Rahmen und fügt den Link ein
-
 ## Technik
 
 ### Rahmen
@@ -99,21 +91,10 @@ koppeln, Fotos auswählen, hochladen. Der Rahmen holt die Bilder dann von dort s
 1. ~~**Machbarkeit prüfen**~~ erledigt am 27.12.2026
 2. ~~**Projekt unter Git stellen**~~ erledigt am 27.12.2026
 3. ~~**Abgleich im Rahmen bauen,**~~ erledigt am 27.12.2026, Testbilder sind entfernt. Bedienung siehe README
-4. **Familie einladen,** jemand anderes steuert ein Foto bei
-5. **Organisation:** Alben im Menü, Auswahlregeln, Ausblenden und Favorit
-6. **Bewegungsmelder und Helligkeit** (siehe unten)
+4. ~~**Familie einladen**~~ erledigt am 27.12.2026
+5. ~~**Organisation**~~ erledigt am 27.12.2026: Albumauswahl, Auswahlregeln, Ausblenden, Favorit, Album per QR-Code
+6. ~~**Bewegungsmelder und Helligkeit**~~ erledigt am 27.12.2026
 7. **Startlogo** (siehe unten)
-
-Schritte 6 und 7 hängen nicht an den Fotos und können jederzeit vorgezogen werden.
-
-### Zu Schritt 6: Bewegungsmelder und Helligkeit
-
-- Lichtsensor: keiner gefunden. Android meldet keinen, am I²C-Bus ist keiner, Nixplays Bibliothek `als_jni` fehlt
-- Bewegungsmelder: Treiber `nix-sensor` aktiv, Gerät `/dev/motion0` für alle les- und schreibbar, noch nicht getestet.
-  Er muss vor dem Lesen eingeschaltet werden. Nixplays `libgpio_jni.so` benutzt dafür ioctl-Aufrufe
-  (gesehen: `0x4701`, `0x4703`, `0x4704`), die Zuordnung ist noch offen
-- Ziel: Nach 15 Minuten ohne Bewegung dunkel, bei Bewegung wieder an, nachts immer aus
-- Helligkeit nach Uhrzeit oder Sonnenstand statt nach Sensor
 
 ### Zu Schritt 7: Startlogo
 

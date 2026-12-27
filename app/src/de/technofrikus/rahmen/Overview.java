@@ -4,14 +4,16 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Handler;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import java.io.File;
 import java.util.List;
 
-/** Bildübersicht: blätterbares Raster, in dem man ein Bild auswählt. */
+/** Blätterbares Raster zum Auswählen, für Bilder und, mit Beschriftung, für Alben. */
 final class Overview extends FrameLayout {
     interface Listener {
         void onPicked(int index);
@@ -25,18 +27,22 @@ final class Overview extends FrameLayout {
     private static final int GAP = 10;
 
     private final ImageView[] cells = new ImageView[PAGE];
+    private final TextView[] captions = new TextView[PAGE];
     private final Handler ui;
     private final Handler loader;
     private final Listener listener;
+    private final Thumbs thumbs;
     private List<File> files;
+    private List<String> labels;
     private int selected;
     private int page;
     private volatile int request;
 
-    Overview(Context context, Handler ui, Handler loader, Listener listener) {
+    Overview(Context context, Handler ui, Handler loader, Thumbs thumbs, Listener listener) {
         super(context);
         this.ui = ui;
         this.loader = loader;
+        this.thumbs = thumbs;
         this.listener = listener;
         setBackgroundColor(Color.BLACK);
         for (int i = 0; i < PAGE; i++) {
@@ -49,6 +55,17 @@ final class Overview extends FrameLayout {
             lp.topMargin = i / COLS * CELL_H;
             addView(cell, lp);
             cells[i] = cell;
+            TextView caption = new TextView(context);
+            caption.setTextColor(Color.WHITE);
+            caption.setTextSize(24);
+            caption.setBackgroundColor(0xB0000000);
+            caption.setPadding(16, 10, 16, 10);
+            caption.setMaxLines(2);
+            LayoutParams under = new LayoutParams(CELL_W - 2 * GAP, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+            under.leftMargin = i % COLS * CELL_W + GAP;
+            under.bottomMargin = (ROWS - 1 - i / COLS) * CELL_H + GAP;
+            addView(caption, under);
+            captions[i] = caption;
         }
         setVisibility(GONE);
     }
@@ -57,8 +74,10 @@ final class Overview extends FrameLayout {
         return getVisibility() == VISIBLE;
     }
 
-    void open(List<File> files, int index) {
+    /** labels darf null sein; ohne Titelbild (null in files) bleibt die Kachel dunkel. */
+    void open(List<File> files, List<String> labels, int index) {
         this.files = files;
+        this.labels = labels;
         page = -1;
         setVisibility(VISIBLE);
         bringToFront();
@@ -71,6 +90,10 @@ final class Overview extends FrameLayout {
         for (ImageView cell : cells) {
             cell.setImageDrawable(null);
         }
+    }
+
+    int selected() {
+        return selected;
     }
 
     void onKey(int code) {
@@ -112,15 +135,21 @@ final class Overview extends FrameLayout {
             ImageView cell = cells[i];
             cell.setImageDrawable(null);
             int index = page * PAGE + i;
+            boolean labeled = labels != null && index < files.size();
+            captions[i].setVisibility(labeled ? VISIBLE : GONE);
+            captions[i].setText(labeled ? labels.get(index) : "");
             if (index >= files.size()) {
                 continue;
             }
             File file = files.get(index);
+            if (file == null) {
+                continue;
+            }
             loader.post(() -> {
                 if (id != request) {
                     return; // schon weitergeblättert
                 }
-                Bitmap thumb = Photo.thumbnail(file, CELL_W);
+                Bitmap thumb = thumbs.load(file);
                 ui.post(() -> {
                     if (id == request) {
                         cell.setImageBitmap(thumb);

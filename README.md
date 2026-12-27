@@ -10,7 +10,9 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Diashow, Bildübersicht, Einstellungen und Standby lassen sich per Fernbedienung bedienen
 - Nixplay ist deaktiviert, ein vollständiges Backup vom Originalzustand liegt in `backup/`
 - Der Rahmen hängt im Hauptnetz (`192.168.177.49`), Zugriff und App-Update über WLAN funktionieren
-- Gezeigt werden die Fotos eines geteilten iCloud-Albums, der Rahmen gleicht es alle 30 Minuten ab
+- Gezeigt werden Fotos aus geteilten iCloud-Alben, der Rahmen gleicht sie alle 30 Minuten ab
+- Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
+- Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
 
 ### Schnelleinstieg
@@ -24,11 +26,10 @@ Hängt gleichzeitig das USB-Kabel dran, braucht `adb` ein Ziel: `-d` für USB, `
 
 ## Nächste Schritte
 
-1. **Alben auswählen, Bewegungsmelder, Startlogo:** siehe `PLAN.md`
+1. **Startlogo:** siehe `PLAN.md`
 2. **Standby ganz dunkel.** Vorbild ist ClearFrame, dort geht der Bildschirm nach einer Wartezeit aus und
    ein Tastendruck weckt ihn. Achtung: Beim Testen könnte der Rahmen schwer wieder aufzuwecken sein
-3. **Nächtliches Abschalten** nach Uhrzeit
-4. Ideen: feste IP im Router, Wetter oder Kalender einblenden, Drehung per Fernbedienung
+3. Ideen: feste IP im Router, Wetter oder Kalender einblenden, Drehung per Fernbedienung
 
 ## Hardware
 
@@ -39,7 +40,7 @@ Hängt gleichzeitig das USB-Kabel dran, braucht `adb` ein Ziel: `-d` für USB, `
 | RAM / eMMC | 1 GB / 8 GB (`/data` 4,5 GB) |
 | Display | 1920×1080, 60 Hz, Dichte 160 |
 | WLAN | Realtek RTL8188ETV (2,4 GHz) |
-| Eingabe | IR-Empfänger `gpio_ir_recv` (event0), Tasten `rk29-keypad` (event2), Lagesensor `gsensor` (event1), kein Touch |
+| Eingabe | IR-Empfänger `gpio_ir_recv` (event0), Tasten `rk29-keypad` (event2), Lagesensor `gsensor` (event1), Bewegungsmelder `/dev/motion0`, kein Lichtsensor, kein Touch |
 | Micro-USB | ADB, USB-ID `2207:0006`, Seriennummer `VE2DYQTJXT` |
 
 ## System
@@ -123,19 +124,33 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 
 | Datei in `app/src/de/technofrikus/rahmen/` | Inhalt |
 |---|---|
-| `MainActivity.java` | Diashow, Tasten, Standby, Anwenden der Einstellungen |
-| `Menu.java` | Einstellungsmenü, neue Einträge kommen in `ITEMS` |
-| `Overview.java` | Bildübersicht mit 5×3 Bildern pro Seite |
+| `MainActivity.java` | Diashow, Tasten, Inhalt der Menüs |
+| `Menu.java` | Anzeige und Bedienung eines Menüs |
+| `Settings.java` | Gespeicherte Einstellungen, neue Einträge kommen in `Key` |
+| `Overview.java` | Raster mit 5×3 Kacheln, für Bilder und Alben |
+| `Library.java` | Bestand: Alben, Favoriten, Ausgeblendete, An/Aus/Saison |
+| `Deck.java` | Reihenfolge der Diashow |
+| `Thumbs.java` | Gespeicherte Vorschaubilder |
+| `Power.java` | Wann der Bildschirm dunkel ist |
+| `MotionSensor.java` | Bewegungsmelder |
+| `Daylight.java` | Sonnenstand, Nachtzeiten, Saison |
+| `AlbumServer.java`, `Qr.java` | Seite zum Hinzufügen eines Albums und ihr QR-Code |
 | `Photo.java` | Laden, Drehen und Einpassen der Bilder |
 | `Sync.java` | Abgleich der iCloud-Alben: Zeitplan, Laden, Löschen |
 | `ICloudAlbum.java` | Liest ein geteiltes iCloud-Album über seinen Link |
 | `WifiAdb.java` | Schalter für ADB über WLAN |
 
+`app/test.sh` prüft Reihenfolge, Zeitlogik und QR-Code am Mac, ohne Rahmen.
+
 ### iCloud-Alben
+
+Hinzufügen: Zahnrad, „Alben …“, „Album hinzufügen …“, QR-Code mit dem iPhone im selben WLAN scannen, Link einfügen.
+Die Seite läuft unverschlüsselt nur im Heimnetz, unter einer zufälligen Adresse und nur, solange der QR-Code zu sehen
+ist (höchstens 10 Minuten). Entfernen: „Alben …“, Album mit OK öffnen. Abgleich von Hand: Zahnrad, „Jetzt mit iCloud abgleichen“.
 
 Die Album-Links stehen in `/sdcard/Rahmen/alben.txt`, einer pro Zeile (`https://photos.icloud.com/shared/album/…`,
 Album ab iOS 27, Zugriff für jeden mit dem Link). Zeilen mit `#` werden übersprungen. Ein Link ist wie ein
-Passwort, deshalb nicht ins Git. Datei vom Mac aus ersetzen und App neu starten:
+Passwort, deshalb nicht ins Git. Vom Mac aus geht es auch, danach App neu starten:
 
     adb push alben.txt /sdcard/Rahmen/alben.txt
     adb shell am force-stop de.technofrikus.rahmen
@@ -144,7 +159,7 @@ Passwort, deshalb nicht ins Git. Datei vom Mac aus ersetzen und App neu starten:
 - Abgleich beim Start und alle 30 Minuten, nach Fehlern früher. Der Stand steht unten im Zahnrad-Menü
 - Fotos liegen in `/sdcard/Rahmen/alben/<Kennung>/`, dort nichts von Hand ablegen, es wird gelöscht
 - Im Album entfernte Fotos verschwinden auch vom Rahmen. Ist ein Album ganz leer, bleiben die letzten Fotos
-  stehen (Schutz vor fehlerhaften Antworten), bis der Link aus `alben.txt` entfernt ist. Mindestens ein Link muss bleiben
+  stehen (Schutz vor fehlerhaften Antworten), bis das Album im Menü entfernt wird
 - Bei Fehlern (kein Internet, falscher Link) wird nichts entfernt, außer in Alben, deren Liste vollständig ankam
 - Videos werden übersprungen, 500 MB Speicher bleiben immer frei
 - Die Schnittstelle ist inoffiziell. Geht nichts mehr, zuerst `tools/album-test.py` vom Mac aus probieren
@@ -158,17 +173,34 @@ Sie erscheinen nach einem Durchlauf, dem nächsten geänderten Abgleich oder App
 `_r180` oder `_r270` (z. B. `foto_r90.jpg`), dreht die App das Bild im Uhrzeigersinn,
 sonst gilt die EXIF-Drehung.
 
-| Taste | Diashow | Einstellungen | Bildübersicht |
+| Taste | Diashow | Menüs | Alben und Bildübersicht |
 |---|---|---|---|
-| Ein/Aus | Standby, jede Taste weckt | ebenso | ebenso |
-| Bilderstapel (F2) | Bildübersicht öffnen | Bildübersicht öffnen | schließen |
-| Zahnrad (F4) | Einstellungen öffnen | schließen | Einstellungen öffnen |
+| Ein/Aus | dunkel, bis eine Taste gedrückt wird | ebenso | ebenso |
+| Bilderstapel (F2) | Albumauswahl | Albumauswahl | Bilder des markierten Albums, dann schließen |
+| Zahnrad (F4) | Einstellungen | schließen | Einstellungen |
 | Links / Rechts | voriges / nächstes Bild | Wert ändern | auswählen |
 | Hoch / Runter | langsamer / schneller wechseln | Zeile wählen | auswählen |
-| OK | Pause / Weiter | | Bild anzeigen |
-| Zurück | Einblendung schließen | schließen | schließen |
+| OK | Menü zum Bild: Pause, Favorit, Ausblenden | ausführen | Album abspielen, Bild anzeigen |
+| Zurück | Einblendung schließen | eine Ebene zurück | eine Ebene zurück |
 
-Einstellungen (bleiben gespeichert): Bildwechsel, Helligkeit, Reihenfolge, Uhrzeit. WLAN-ADB gilt nur bis zum Neustart.
+### Was läuft
+
+- „Alle“ mischt die Alben, die im Zahnrad-Menü unter „Alben …“ auf „an“ stehen oder gerade Saison haben
+- Jeden Morgen um 4 Uhr geht es zurück auf „Alle“, nach einem Neustart ebenso
+- Pro Durchlauf kommt jedes Bild einmal, in den ersten 14 Tagen nach dem Hinzufügen dreimal (nur solange weniger als
+  die Hälfte aller Bilder neu ist). Fotos vom selben Tag früherer Jahre werden zusätzlich eingestreut
+- Favoriten und Ausblenden gelten nur auf dem Rahmen und gehen bei einer Deinstallation verloren. Bearbeitet man
+  ein Foto in iCloud, gilt es als neues Bild. Ausgeblendete Bilder haben eine eigene Kachel in der Albumauswahl
+
+### Helligkeit und Abschalten
+
+- Die Helligkeit wechselt in der Dämmerung gleitend zwischen „tags“ und „abends“, gerechnet für die Mitte Deutschlands
+- „Aus ohne Bewegung“: Bewegung oder eine Taste weckt. Hat der Bewegungsmelder seit dem Start noch nie etwas gemeldet,
+  bleibt das Bild an, er könnte ja defekt sein. Stand unten im Zahnrad-Menü
+- „Nachtruhe“: Bewegung weckt nicht, eine Taste weckt für 10 Minuten. Am Ende geht der Rahmen von selbst an
+- Mit Ein/Aus ausgeschaltet bleibt er dunkel, bis jemand eine Taste drückt
+- Bewegungsmelder: ioctl auf `/dev/motion0`, `0x4702` ein, `0x4703` aus, dann liefert Lesen ein Byte, ungleich 0 bei
+  Bewegung (aus Nixplays `libgpio_jni.so`). Android selbst kennt den Sensor nicht
 
 **Standby** zeigt Schwarz mit Helligkeit 10 von 255. Tiefer lässt Android die App nicht, die
 Hintergrundbeleuchtung ist also nicht ganz aus. Mögliche Wege, beide nicht

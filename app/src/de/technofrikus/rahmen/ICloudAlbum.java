@@ -59,6 +59,7 @@ final class ICloudAlbum {
 
     final String id;
     private final String token;
+    private String title = "";
 
     private ICloudAlbum(String token) {
         this.token = token;
@@ -71,15 +72,30 @@ final class ICloudAlbum {
         return m.matches() ? new ICloudAlbum(m.group(1)) : null;
     }
 
-    /** Vollständige Liste, zuletzt hinzugefügte zuerst. Die Download-Adressen darin gelten 15 Minuten. */
-    List<Item> list() throws IOException, JSONException {
+    /** Name des Albums, bekannt nach resolve() oder list(). */
+    String title() {
+        return title;
+    }
+
+    /** Prüft den Link und holt Namen und Zugang zum Album. */
+    JSONObject resolve() throws IOException, JSONException {
         JSONObject resolved = post("https://ckdatabasews.icloud.com" + PATH + "public/records/resolve?remapEnums=true",
                 new JSONObject().put("shortGUIDs", new JSONArray().put(new JSONObject().put("value", token))))
                 .getJSONArray("results").getJSONObject(0);
-        JSONObject access = resolved.optJSONObject("anonymousPublicAccess");
-        if (access == null) {
+        if (resolved.isNull("anonymousPublicAccess")) {
             throw new IOException("Album nicht freigegeben " + resolved.optString("serverErrorCode"));
         }
+        JSONObject share = resolved.optJSONObject("share");
+        JSONObject fields = share == null ? null : share.optJSONObject("fields");
+        JSONObject name = fields == null ? null : fields.optJSONObject("cloudkit.title");
+        title = name == null || name.isNull("value") ? "" : name.optString("value").replaceAll("\\s+", " ").trim();
+        return resolved;
+    }
+
+    /** Vollständige Liste, zuletzt hinzugefügte zuerst. Die Download-Adressen darin gelten 15 Minuten. */
+    List<Item> list() throws IOException, JSONException {
+        JSONObject resolved = resolve();
+        JSONObject access = resolved.getJSONObject("anonymousPublicAccess");
         String host = access.getString("databasePartition").replaceAll("/+$", "");
         checkHost(host);
         String endpoint = host + PATH + "shared/records/query?remapEnums=true&publicAccessAuthToken="

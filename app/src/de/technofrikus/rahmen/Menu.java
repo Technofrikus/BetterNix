@@ -1,116 +1,90 @@
 package de.technofrikus.rahmen;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Einstellungsmenü: hoch/runter wählt eine Zeile, links/rechts ändert den gespeicherten Wert. */
-final class Menu extends LinearLayout {
-    private static final class Item {
-        final String key;
-        final String label;
-        final int fallback;
-        final String[] options;
+import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
-        Item(String key, String label, int fallback, String... options) {
-            this.key = key;
-            this.label = label;
-            this.fallback = fallback;
-            this.options = options;
+/** Menü für die Fernbedienung: hoch/runter wählt eine Zeile, links/rechts ändert sie, OK führt sie aus. */
+final class Menu extends LinearLayout {
+    static final class Row {
+        private final Supplier<String> text;
+        private final Supplier<String> value;
+        private final IntConsumer change;
+        private final Runnable ok;
+
+        private Row(Supplier<String> text, Supplier<String> value, IntConsumer change, Runnable ok) {
+            this.text = text;
+            this.value = value;
+            this.change = change;
+            this.ok = ok;
+        }
+
+        /** Zeile mit änderbarem Wert; OK schaltet weiter oder führt ok aus. */
+        static Row choice(Supplier<String> text, Supplier<String> value, IntConsumer change, Runnable ok) {
+            return new Row(text, value, change, ok);
+        }
+
+        static Row action(Supplier<String> text, Runnable ok) {
+            return new Row(text, null, null, ok);
         }
     }
 
-    static final String INTERVAL = "interval";
-    static final String BRIGHTNESS = "brightness";
-    static final String ORDER = "order";
-    static final String CLOCK = "clock";
-    static final String ADB = "adb";
-    static final String WIFI = "wifi";
+    private static final int VISIBLE_ROWS = 12;
+    private static final int REFRESH_MS = 1000;
 
-    static final int[] INTERVALS_S = {5, 10, 20, 30, 60, 300};
-    static final int[] BRIGHTNESS_PERCENT = {5, 10, 20, 35, 50, 75, 100};
-
-    private static final Item[] ITEMS = {
-            new Item(INTERVAL, "Bildwechsel", 1, "5 s", "10 s", "20 s", "30 s", "1 min", "5 min"),
-            new Item(BRIGHTNESS, "Helligkeit", 2, "5 %", "10 %", "20 %", "35 %", "50 %", "75 %", "100 %"),
-            new Item(ORDER, "Reihenfolge", 0, "Zufall", "Dateiname"),
-            new Item(CLOCK, "Uhrzeit", 0, "Aus", "An"),
-            new Item(ADB, "WLAN-ADB (bis Neustart)", 0, "Aus", "An"),
-            new Item(WIFI, "WLAN-Einstellungen", 0, "mit OK öffnen"),
-    };
-
-    private final SharedPreferences prefs;
-    private final Runnable onChange;
-    private final Runnable onWifi;
-    private final TextView[] rows = new TextView[ITEMS.length];
+    private final TextView title;
+    private final TextView[] views = new TextView[VISIBLE_ROWS];
     private final TextView footer;
+    private final Runnable tick = this::refresh;
+    private List<Row> rows;
+    private Supplier<String> info;
+    private Runnable back;
     private int selected;
 
-    Menu(Context context, SharedPreferences prefs, Runnable onChange, Runnable onWifi) {
+    Menu(Context context) {
         super(context);
-        this.prefs = prefs;
-        this.onChange = onChange;
-        this.onWifi = onWifi;
         setOrientation(VERTICAL);
         setBackgroundColor(0xE0181818);
-        setPadding(48, 36, 48, 36);
-        addView(text(34, "Einstellungen"));
-        for (int i = 0; i < ITEMS.length; i++) {
-            rows[i] = text(28, "");
-            addView(rows[i], new LayoutParams(760, LayoutParams.WRAP_CONTENT));
+        setPadding(48, 28, 48, 28);
+        title = text(34);
+        addView(title);
+        for (int i = 0; i < VISIBLE_ROWS; i++) {
+            views[i] = text(28);
+            views[i].setSingleLine();
+            addView(views[i], new LayoutParams(860, LayoutParams.WRAP_CONTENT));
         }
-        footer = text(20, "");
+        footer = text(20);
         footer.setTextColor(0xFFAAAAAA);
-        addView(footer);
+        addView(footer, new LayoutParams(860, LayoutParams.WRAP_CONTENT));
         setVisibility(GONE);
     }
 
-    private TextView text(int size, String value) {
+    private TextView text(int size) {
         TextView view = new TextView(getContext());
         view.setTextSize(size);
         view.setTextColor(Color.WHITE);
-        view.setPadding(24, 16, 24, 16);
+        view.setPadding(24, 10, 24, 10);
         view.setGravity(Gravity.START);
-        view.setText(value);
         return view;
-    }
-
-    int get(String key) {
-        for (Item item : ITEMS) {
-            if (item.key.equals(key)) {
-                return get(item);
-            }
-        }
-        throw new IllegalArgumentException(key);
-    }
-
-    private int get(Item item) {
-        return Math.max(0, Math.min(item.options.length - 1, prefs.getInt(item.key, item.fallback)));
-    }
-
-    /** Ändert einen Wert um step und liefert "Name: Wert" für eine Einblendung. */
-    String change(String key, int step) {
-        for (Item item : ITEMS) {
-            if (item.key.equals(key)) {
-                int value = Math.max(0, Math.min(item.options.length - 1, get(item) + step));
-                prefs.edit().putInt(key, value).apply();
-                onChange.run();
-                return item.label + ": " + item.options[value];
-            }
-        }
-        throw new IllegalArgumentException(key);
     }
 
     boolean isOpen() {
         return getVisibility() == VISIBLE;
     }
 
-    void open(String info) {
-        footer.setText(info);
+    /** back: was die Zurück-Taste tut. */
+    void open(String heading, List<Row> newRows, Supplier<String> newInfo, Runnable newBack) {
+        title.setText(heading);
+        rows = newRows;
+        info = newInfo;
+        back = newBack;
         selected = 0;
         setVisibility(VISIBLE);
         bringToFront();
@@ -118,41 +92,59 @@ final class Menu extends LinearLayout {
     }
 
     void close() {
+        removeCallbacks(tick);
         setVisibility(GONE);
     }
 
     void onKey(int code) {
+        Row row = rows.get(selected);
         switch (code) {
+            case KeyEvent.KEYCODE_BACK:
+                back.run();
+                break;
             case KeyEvent.KEYCODE_DPAD_UP:
                 selected = Math.max(0, selected - 1);
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                selected = Math.min(ITEMS.length - 1, selected + 1);
+                selected = Math.min(rows.size() - 1, selected + 1);
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                change(ITEMS[selected].key, -1);
-                break;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                change(ITEMS[selected].key, 1);
+                if (row.change != null) {
+                    row.change.accept(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                }
                 break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                if (ITEMS[selected].key.equals(WIFI)) {
-                    onWifi.run();
+                if (row.ok != null) {
+                    row.ok.run();
                 }
                 break;
             default:
         }
-        refresh();
+        if (isOpen()) {
+            refresh();
+        }
     }
 
     private void refresh() {
-        for (int i = 0; i < ITEMS.length; i++) {
-            boolean active = i == selected;
-            String value = ITEMS[i].options[get(ITEMS[i])];
-            rows[i].setText(ITEMS[i].label + ":  " + (active && ITEMS[i].options.length > 1 ? "◀  " + value + "  ▶" : value));
-            rows[i].setTextColor(active ? Color.BLACK : Color.WHITE);
-            rows[i].setBackgroundColor(active ? 0xFFFFB300 : Color.TRANSPARENT);
+        removeCallbacks(tick);
+        int first = Math.max(0, Math.min(selected - VISIBLE_ROWS / 2, rows.size() - VISIBLE_ROWS));
+        for (int i = 0; i < VISIBLE_ROWS; i++) {
+            int at = first + i;
+            views[i].setVisibility(at < rows.size() ? VISIBLE : GONE);
+            if (at >= rows.size()) {
+                continue;
+            }
+            Row row = rows.get(at);
+            boolean active = at == selected;
+            String value = row.value == null ? "" : row.value.get();
+            views[i].setText(row.text.get() + (row.value == null ? "" : ":  ")
+                    + (active && row.change != null ? "◀  " + value + "  ▶" : value));
+            views[i].setTextColor(active ? Color.BLACK : Color.WHITE);
+            views[i].setBackgroundColor(active ? 0xFFFFB300 : Color.TRANSPARENT);
         }
+        footer.setText(info.get());
+        postDelayed(tick, REFRESH_MS);
     }
 }
