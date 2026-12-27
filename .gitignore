@@ -1,0 +1,9 @@
+# Enthält private Daten (Fotos, WLAN, Zugangsdaten)
+backup/
+.DS_Store
+app/build/
+# Signaturschlüssel der App: aufheben, aber nicht veröffentlichen
+app/debug.keystore
+# Album-Links sind wie Passwörter
+alben.txt
+__pycache__/
