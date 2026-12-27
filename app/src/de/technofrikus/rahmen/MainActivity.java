@@ -27,13 +27,17 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 
-/** Startbildschirm und Diashow: zeigt alle Bilder aus /sdcard/Rahmen. */
+/** Startbildschirm und Diashow: zeigt alle Bilder aus /sdcard/Rahmen und den iCloud-Alben. */
 public class MainActivity extends Activity {
     private static final String TAG = "Rahmen";
     private static final int FADE_MS = 1200;
     private static final int RETRY_MS = 5000;
+    private static final Pattern IMAGE = Pattern.compile("(?i).+\\.(jpe?g|png|webp|gif|bmp)");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<File> files = new ArrayList<>();
@@ -50,6 +54,8 @@ public class MainActivity extends Activity {
     private View curtain;
     private Menu menu;
     private Overview overview;
+    private Sync sync;
+    private boolean filesOutdated;
     private int index = -1;
     private volatile int request;
     private boolean paused;
@@ -104,9 +110,10 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
         });
         overview = new Overview(this, ui, loader, picked -> {
-            closeOverlays();
-            index = picked;
-            show(0);
+            File file = files.get(picked);
+            closeOverlays(); // kann die Liste ändern
+            index = files.indexOf(file);
+            show(index < 0 ? 1 : 0);
         });
         curtain = new View(this);
         curtain.setBackgroundColor(Color.BLACK);
@@ -125,6 +132,7 @@ public class MainActivity extends Activity {
         root.addView(curtain);
         setContentView(root);
         applySettings();
+        sync = new Sync(folder(), () -> ui.post(this::mergeFiles));
     }
 
     @Override
@@ -143,6 +151,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        sync.stop();
         ui.removeCallbacksAndMessages(null);
         loaderThread.quit();
         super.onDestroy();
@@ -234,7 +243,8 @@ public class MainActivity extends Activity {
         boolean open = !menu.isOpen();
         closeOverlays();
         if (open) {
-            menu.open("Bild " + (index + 1) + " von " + files.size() + "   |   " + network());
+            menu.open("Bild " + (index + 1) + " von " + files.size() + "   |   " + network()
+                    + "\n" + sync.status());
             schedule();
         }
     }
@@ -260,6 +270,9 @@ public class MainActivity extends Activity {
     private void closeOverlays() {
         menu.close();
         overview.close();
+        if (filesOutdated) {
+            mergeFiles();
+        }
         applySettings();
     }
 
@@ -296,7 +309,7 @@ public class MainActivity extends Activity {
 
     private void sort() {
         if (order == 1) {
-            Collections.sort(files);
+            Collections.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
         } else {
             Collections.shuffle(files);
         }
@@ -357,14 +370,64 @@ public class MainActivity extends Activity {
         });
     }
 
+    private static File folder() {
+        return new File(Environment.getExternalStorageDirectory(), "Rahmen");
+    }
+
     private void rescan() {
         files.clear();
-        File[] found = new File(Environment.getExternalStorageDirectory(), "Rahmen")
-                .listFiles(File::isFile);
-        if (found != null) {
-            Collections.addAll(files, found);
+        files.addAll(scan());
+        sort();
+    }
+
+    /** Eigene Bilder direkt im Ordner und die der iCloud-Alben, dasselbe Foto aus mehreren Alben nur einmal. */
+    private static List<File> scan() {
+        List<File> dirs = new ArrayList<>();
+        dirs.add(folder());
+        File[] albums = new File(folder(), "alben").listFiles(File::isDirectory);
+        if (albums != null) {
+            Collections.addAll(dirs, albums);
+        }
+        List<File> found = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        for (File dir : dirs) {
+            File[] images = dir.listFiles(f -> IMAGE.matcher(f.getName()).matches() && f.isFile());
+            for (File image : images == null ? new File[0] : images) {
+                if (names.add(image.getName())) {
+                    found.add(image);
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Übernimmt Änderungen aus dem Abgleich in die laufende Diashow, neue Bilder kommen als nächste dran. */
+    private void mergeFiles() {
+        filesOutdated = overview.isOpen();
+        if (filesOutdated || files.isEmpty()) {
+            return; // nach dem Schließen, oder show() liest den Ordner ohnehin neu
+        }
+        Set<File> fresh = new HashSet<>(scan());
+        List<File> kept = new ArrayList<>();
+        int position = -1;
+        for (int i = 0; i < files.size(); i++) {
+            if (fresh.remove(files.get(i))) {
+                kept.add(files.get(i));
+                if (i <= index) {
+                    position = kept.size() - 1;
+                }
+            }
+        }
+        File current = position < 0 ? null : kept.get(position);
+        List<File> added = new ArrayList<>(fresh);
+        Collections.shuffle(added);
+        kept.addAll(position + 1, added);
+        files.clear();
+        files.addAll(kept);
+        if (order == 1) {
             sort();
         }
+        index = files.indexOf(current);
     }
 
     private void fadeTo(Bitmap bitmap) {

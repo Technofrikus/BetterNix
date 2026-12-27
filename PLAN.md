@@ -1,6 +1,6 @@
 # Plan: Fotos, Organisation, Sensor und Startlogo
 
-Stand: 27.12.2026. Machbarkeit geprüft (Schritt 1), am Rahmen ist noch nichts gebaut.
+Stand: 27.12.2026. Schritte 1 bis 3 sind erledigt, der Rahmen zeigt das iCloud-Album.
 
 ## Idee in einem Satz
 
@@ -26,8 +26,9 @@ Testalbum mit 6 Fotos, abgerufen mit `tools/album-test.py` vom Mac:
 - **Die JPEGs enthalten einen Block mit Standortdaten.** Wer den Album-Link hat, kann vermutlich sehen, wo
   Fotos entstanden sind
 
-Noch nicht getestet: der komplette Abruf auf dem Rahmen selbst, Videos, große Alben, neue und entfernte Fotos,
-Beisteuern durch andere Personen.
+Der Abgleich auf dem Rahmen ist ebenfalls getestet: Laden, Nachladen, Aufräumen, falscher Link, kein Internet.
+Noch nicht getestet: Videos, große Alben, echte Änderungen im Album, Beisteuern durch andere Personen, Start nach
+dem Ausschalten mit falscher Uhrzeit.
 
 ## iCloud: was geht
 
@@ -67,7 +68,13 @@ Regeln für die Auswahl:
 3. **Keine Wiederholung,** bis alle aktiven Fotos einmal dran waren (neue Fotos ausgenommen)
 4. **Ausblenden und Favorit** per Fernbedienung. Ausblenden gilt nur für den Rahmen, im Album bleibt das Foto
 
-Alben schaltet man im Zahnrad-Menü des Rahmens an und aus. Zeiträume stehen in der Konfigurationsdatei auf dem Rahmen.
+### Bedienung (Vorschlag)
+
+- Mehrere geteilte Alben statt Unteralben, jedes mit eigenem Link und eigenen Teilnehmern
+- Taste Bilderstapel öffnet eine Albumauswahl, OK zeigt nur dieses Album, noch einmal Bilderstapel die Bildübersicht
+- Feste Kacheln „Alle“ und „Favoriten“, am nächsten Morgen springt der Rahmen auf „Alle“ zurück
+- Im Zahnrad-Menü pro Album: An, Aus oder Saison (Zeitraum)
+- „Album hinzufügen“: Der Rahmen zeigt einen QR-Code, das iPhone öffnet eine Seite vom Rahmen und fügt den Link ein
 
 ## Technik
 
@@ -78,7 +85,7 @@ Alben schaltet man im Zahnrad-Menü des Rahmens an und aus. Zeiträume stehen in
 - Lädt nur Neues, Videos werden übersprungen. Löscht nur Bilder, die der Abgleich selbst angelegt hat
 - **Schutz:** Bei Fehler oder leerer Liste wird nichts gelöscht
 - Platz: 4,5 GB in `/data` (nicht alles frei), bei 0,7 MB pro Bild reicht das für einige tausend Fotos.
-  Die App bekommt eine Obergrenze
+  Die App lässt immer 500 MB frei
 - Nach dem Einschalten steht die Uhr auf 2013 und HTTPS schlägt fehl: warten und wiederholen
 - Die Album-Links kommen per ADB in eine Datei auf dem Rahmen, nicht in den Quellcode
 
@@ -90,10 +97,8 @@ koppeln, Fotos auswählen, hochladen. Der Rahmen holt die Bilder dann von dort s
 ## Schritte
 
 1. ~~**Machbarkeit prüfen**~~ erledigt am 27.12.2026
-2. **Projekt unter Git stellen** (lokal). Das Backup bleibt ausgeschlossen, Album-Links ebenso
-3. **Abgleich im Rahmen bauen,** Testbilder entfernen.
-   *Fertig, wenn:* neue Fotos nach spätestens 30 Minuten erscheinen, entfernte verschwinden und ohne Internet
-   alles weiterläuft
+2. ~~**Projekt unter Git stellen**~~ erledigt am 27.12.2026
+3. ~~**Abgleich im Rahmen bauen,**~~ erledigt am 27.12.2026, Testbilder sind entfernt. Bedienung siehe README
 4. **Familie einladen,** jemand anderes steuert ein Foto bei
 5. **Organisation:** Alben im Menü, Auswahlregeln, Ausblenden und Favorit
 6. **Bewegungsmelder und Helligkeit** (siehe unten)

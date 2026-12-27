@@ -10,8 +10,8 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Diashow, Bildübersicht, Einstellungen und Standby lassen sich per Fernbedienung bedienen
 - Nixplay ist deaktiviert, ein vollständiges Backup vom Originalzustand liegt in `backup/`
 - Der Rahmen hängt im Hauptnetz (`192.168.177.49`), Zugriff und App-Update über WLAN funktionieren
-- Gezeigt werden 40 Testbilder aus dem alten Nixplay-Speicher, darunter ein Screenshot und ein Reiseplan
-- Der Ordner ist noch kein Git-Repository
+- Gezeigt werden die Fotos eines geteilten iCloud-Albums, der Rahmen gleicht es alle 30 Minuten ab
+- Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
 
 ### Schnelleinstieg
 
@@ -24,15 +24,7 @@ Hängt gleichzeitig das USB-Kabel dran, braucht `adb` ein Ziel: `-d` für USB, `
 
 ## Nächste Schritte
 
-1. **Nextcloud-Anbindung.** Geplant: Die App gleicht `/sdcard/Rahmen` über einen Freigabelink ab, der
-   nur Lesen erlaubt (WebDAV), holt neue Fotos und entfernt gelöschte. Der Link fehlt noch, er kommt
-   von Georg. Er gehört nicht in den Quellcode oder ins Git. Zu beachten:
-   - Die App braucht dafür die Berechtigung `INTERNET`
-   - Nach dem Einschalten steht die Uhr auf Januar 2013, bis die Zeit aus dem Netz kommt. HTTPS schlägt
-     so lange fehl, also Wiederholungsversuche einbauen
-   - Prüfen, ob Android 7.1.2 dem Zertifikat des Nextcloud-Servers vertraut
-   - HEIC kann Android 7 nicht anzeigen, iPhone-Fotos müssen als JPEG vorliegen
-   - Testbilder entfernen; nur löschen, was der Abgleich selbst angelegt hat
+1. **Alben auswählen, Bewegungsmelder, Startlogo:** siehe `PLAN.md`
 2. **Standby ganz dunkel.** Vorbild ist ClearFrame, dort geht der Bildschirm nach einer Wartezeit aus und
    ein Tastendruck weckt ihn. Achtung: Beim Testen könnte der Rahmen schwer wieder aufzuwecken sein
 3. **Nächtliches Abschalten** nach Uhrzeit
@@ -118,8 +110,8 @@ Noch nicht ausprobiert. `adb uninstall` lässt die Bilder in `/sdcard/Rahmen` li
 ## Eigene App (`app/`)
 
 Paket `de.technofrikus.rahmen`, reines Java ohne Gradle. Sie ist als Startbildschirm
-gesetzt, startet nach dem Einschalten von selbst und zeigt alle Bilder aus
-`/sdcard/Rahmen` in zufälliger Reihenfolge mit Überblendung.
+gesetzt, startet nach dem Einschalten von selbst und zeigt die Fotos der iCloud-Alben und alle Bilder
+aus `/sdcard/Rahmen` in zufälliger Reihenfolge mit Überblendung.
 
     app/build.sh                 # baut app/build/rahmen.apk
     app/build.sh install         # baut, installiert per USB und startet
@@ -135,13 +127,34 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `Menu.java` | Einstellungsmenü, neue Einträge kommen in `ITEMS` |
 | `Overview.java` | Bildübersicht mit 5×3 Bildern pro Seite |
 | `Photo.java` | Laden, Drehen und Einpassen der Bilder |
+| `Sync.java` | Abgleich der iCloud-Alben: Zeitplan, Laden, Löschen |
+| `ICloudAlbum.java` | Liest ein geteiltes iCloud-Album über seinen Link |
 | `WifiAdb.java` | Schalter für ADB über WLAN |
 
-Bilder hinzufügen:
+### iCloud-Alben
+
+Die Album-Links stehen in `/sdcard/Rahmen/alben.txt`, einer pro Zeile (`https://photos.icloud.com/shared/album/…`,
+Album ab iOS 27, Zugriff für jeden mit dem Link). Zeilen mit `#` werden übersprungen. Ein Link ist wie ein
+Passwort, deshalb nicht ins Git. Datei vom Mac aus ersetzen und App neu starten:
+
+    adb push alben.txt /sdcard/Rahmen/alben.txt
+    adb shell am force-stop de.technofrikus.rahmen
+    adb shell am start -n de.technofrikus.rahmen/.MainActivity
+
+- Abgleich beim Start und alle 30 Minuten, nach Fehlern früher. Der Stand steht unten im Zahnrad-Menü
+- Fotos liegen in `/sdcard/Rahmen/alben/<Kennung>/`, dort nichts von Hand ablegen, es wird gelöscht
+- Im Album entfernte Fotos verschwinden auch vom Rahmen. Ist ein Album ganz leer, bleiben die letzten Fotos
+  stehen (Schutz vor fehlerhaften Antworten), bis der Link aus `alben.txt` entfernt ist. Mindestens ein Link muss bleiben
+- Bei Fehlern (kein Internet, falscher Link) wird nichts entfernt, außer in Alben, deren Liste vollständig ankam
+- Videos werden übersprungen, 500 MB Speicher bleiben immer frei
+- Die Schnittstelle ist inoffiziell. Geht nichts mehr, zuerst `tools/album-test.py` vom Mac aus probieren
+- Mitlesen: `adb logcat -s Rahmen`
+
+Eigene Bilder ohne iCloud hinzufügen:
 
     adb push foto.jpg /sdcard/Rahmen/
 
-Neue Bilder erscheinen nach einem Durchlauf oder App-Neustart. Endet der Name auf `_r90`,
+Sie erscheinen nach einem Durchlauf, dem nächsten geänderten Abgleich oder App-Neustart. Endet der Name auf `_r90`,
 `_r180` oder `_r270` (z. B. `foto_r90.jpg`), dreht die App das Bild im Uhrzeigersinn,
 sonst gilt die EXIF-Drehung.
 
