@@ -47,8 +47,20 @@ final class Photo {
         return decode(file, size);
     }
 
+    /** Breite durch Höhe nach dem Drehen, 0 wenn nicht lesbar. Liest nur den Kopf der Datei. */
+    static double aspect(File file) {
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getPath(), opts);
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) {
+            return 0;
+        }
+        double aspect = (double) opts.outWidth / opts.outHeight;
+        return degrees(file) % 180 == 0 ? aspect : 1 / aspect;
+    }
+
     /** Dekodiert verkleinert (das Gerät hat nur 1 GB RAM), die lange Seite bleibt mindestens minSide. */
-    private static Bitmap decode(File file, int minSide) {
+    static Bitmap decode(File file, int minSide) {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getPath(), opts);

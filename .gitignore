@@ -2,6 +2,8 @@
 backup/
 .DS_Store
 app/build/
+# Lädt app/build.sh bei Bedarf
+app/libs/
 # Signaturschlüssel der App: aufheben, aber nicht veröffentlichen
 app/debug.keystore
 # Album-Links sind wie Passwörter
