@@ -3,12 +3,18 @@ package de.technofrikus.rahmen;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
@@ -22,11 +28,62 @@ final class Overview extends FrameLayout {
 
     /** Quer 5 mal 3 Kacheln, hochkant 3 mal 5. */
     private static final int PAGE = 15;
+    private static final int HEADER_H = 88;
     private static final int FOOTER_H = 60;
-    private static final int GAP = 10;
+    /** Rand links und rechts vom Raster. */
+    private static final int MARGIN = 32;
+    private static final int GAP = 8;
+    /** So dick ist der gelbe Rahmen um die markierte Kachel. */
+    private static final int BORDER = 6;
+    private static final int RADIUS = 16;
 
-    private final ImageView[] cells = new ImageView[PAGE];
-    private final TextView[] captions = new TextView[PAGE];
+    /** Eine Kachel: Bild mit runden Ecken, unten Titel und Zustand, außen Platz für die Markierung. */
+    private final class Tile {
+        final FrameLayout frame = new FrameLayout(getContext());
+        final ImageView image = new ImageView(getContext());
+        final LinearLayout caption = new LinearLayout(getContext());
+        final TextView title = text(24, Color.WHITE);
+        final TextView state = text(20, 0xFFCCCCCC);
+        final GradientDrawable border = Menu.rounded(Color.TRANSPARENT, RADIUS + BORDER);
+
+        Tile() {
+            frame.setBackground(border);
+            frame.setPadding(BORDER, BORDER, BORDER, BORDER);
+            FrameLayout inside = new FrameLayout(getContext());
+            inside.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), RADIUS);
+                }
+            });
+            inside.setClipToOutline(true);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            inside.addView(image, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            caption.setOrientation(LinearLayout.VERTICAL);
+            caption.setBackgroundColor(0xD01C1C1E);
+            caption.setPadding(18, 8, 18, 10);
+            caption.addView(title);
+            caption.addView(state);
+            inside.addView(caption, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+            frame.addView(inside, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            Overview.this.addView(frame);
+        }
+
+        /** label: Titel und Zustand, durch einen Zeilenumbruch getrennt, oder null. */
+        void describe(String label, boolean pale) {
+            caption.setVisibility(label == null ? GONE : VISIBLE);
+            String[] parts = (label == null ? "" : label).split("\n", 2);
+            title.setText(parts[0]);
+            title.setTextColor(pale ? Menu.GREY : Color.WHITE);
+            state.setText(parts.length > 1 ? parts[1] : "");
+            state.setVisibility(parts.length > 1 ? VISIBLE : GONE);
+            image.setColorFilter(pale ? 0xB8000000 : Color.TRANSPARENT);
+        }
+    }
+
+    private final Tile[] tiles = new Tile[PAGE];
+    private final TextView title;
+    private final TextView position;
     private final TextView footer;
     private final Handler ui;
     private final Handler loader;
@@ -36,7 +93,6 @@ final class Overview extends FrameLayout {
     private List<File> files;
     private List<String> labels;
     private List<Boolean> dimmed;
-    private String help;
     private int selected;
     private int page;
     private volatile int request;
@@ -47,46 +103,44 @@ final class Overview extends FrameLayout {
         this.loader = loader;
         this.thumbs = thumbs;
         this.listener = listener;
-        setBackgroundColor(Color.BLACK);
+        setBackgroundColor(0xFF121214);
+        title = text(34, Color.WHITE);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setPadding(MARGIN + GAP + BORDER, 0, 240, 0);
+        addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, HEADER_H, Gravity.TOP));
+        position = text(24, Menu.GREY);
+        position.setGravity(Gravity.CENTER_VERTICAL);
+        position.setPadding(0, 0, MARGIN + GAP + BORDER, 0);
+        addView(position, new LayoutParams(LayoutParams.WRAP_CONTENT, HEADER_H, Gravity.TOP | Gravity.END));
         for (int i = 0; i < PAGE; i++) {
-            ImageView cell = new ImageView(context);
-            cell.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            cell.setCropToPadding(true);
-            cell.setPadding(GAP, GAP, GAP, GAP);
-            addView(cell);
-            cells[i] = cell;
-            TextView caption = new TextView(context);
-            caption.setTextColor(Color.WHITE);
-            caption.setTextSize(24);
-            caption.setBackgroundColor(0xB0000000);
-            caption.setPadding(16, 10, 16, 10);
-            caption.setMaxLines(2);
-            addView(caption);
-            captions[i] = caption;
+            tiles[i] = new Tile();
         }
-        footer = new TextView(context);
-        footer.setTextColor(0xFFCCCCCC);
-        footer.setTextSize(24);
+        footer = text(22, Menu.GREY);
         footer.setGravity(Gravity.CENTER);
         addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, FOOTER_H, Gravity.BOTTOM));
         setVisibility(GONE);
+    }
+
+    private TextView text(int size, int color) {
+        TextView view = new TextView(getContext());
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setSingleLine();
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        return view;
     }
 
     /** Verteilt die Kacheln auf einen Bildschirm dieser Größe. */
     void arrange(int width, int height) {
         cols = width > height ? 5 : 3;
         int rows = PAGE / cols;
-        int cellWidth = width / cols;
-        int cellHeight = (height - FOOTER_H) / rows;
+        int cellWidth = (width - 2 * MARGIN) / cols;
+        int cellHeight = (height - HEADER_H - FOOTER_H) / rows;
         for (int i = 0; i < PAGE; i++) {
-            LayoutParams lp = new LayoutParams(cellWidth, cellHeight);
-            lp.leftMargin = i % cols * cellWidth;
-            lp.topMargin = i / cols * cellHeight;
-            cells[i].setLayoutParams(lp);
-            LayoutParams under = new LayoutParams(cellWidth - 2 * GAP, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-            under.leftMargin = lp.leftMargin + GAP;
-            under.bottomMargin = FOOTER_H + (rows - 1 - i / cols) * cellHeight + GAP;
-            captions[i].setLayoutParams(under);
+            LayoutParams lp = new LayoutParams(cellWidth - 2 * GAP, cellHeight - 2 * GAP);
+            lp.leftMargin = MARGIN + i % cols * cellWidth + GAP;
+            lp.topMargin = HEADER_H + i / cols * cellHeight + GAP;
+            tiles[i].frame.setLayoutParams(lp);
         }
     }
 
@@ -96,13 +150,14 @@ final class Overview extends FrameLayout {
 
     /**
      * labels und dimmed (abgedunkelte Kacheln) dürfen null sein; ohne Titelbild (null in files) bleibt die Kachel dunkel.
-     * help steht unter dem Raster.
+     * heading steht über, help unter dem Raster.
      */
-    void open(List<File> files, List<String> labels, List<Boolean> dimmed, String help, int index) {
+    void open(String heading, List<File> files, List<String> labels, List<Boolean> dimmed, String help, int index) {
+        title.setText(heading);
+        footer.setText(help);
         this.files = files;
         this.labels = labels;
         this.dimmed = dimmed;
-        this.help = help;
         page = -1;
         setVisibility(VISIBLE);
         bringToFront();
@@ -112,8 +167,8 @@ final class Overview extends FrameLayout {
     void close() {
         request++;
         setVisibility(GONE);
-        for (ImageView cell : cells) {
-            cell.setImageDrawable(null);
+        for (Tile tile : tiles) {
+            tile.image.setImageDrawable(null);
         }
     }
 
@@ -150,19 +205,18 @@ final class Overview extends FrameLayout {
             loadPage();
         }
         for (int i = 0; i < PAGE; i++) {
-            cells[i].setBackgroundColor(page * PAGE + i == selected ? 0xFFFFB300 : Color.TRANSPARENT);
+            tiles[i].border.setColor(page * PAGE + i == selected ? Menu.ACCENT : Color.TRANSPARENT);
         }
-        footer.setText((selected + 1) + " von " + files.size() + "   |   " + help);
+        position.setText((selected + 1) + " von " + files.size());
     }
 
     private void showLabels() {
         for (int i = 0; i < PAGE; i++) {
             int index = page * PAGE + i;
-            boolean labeled = labels != null && index < files.size();
-            captions[i].setVisibility(labeled ? VISIBLE : GONE);
-            captions[i].setText(labeled ? labels.get(index) : "");
-            boolean pale = dimmed != null && index < files.size() && dimmed.get(index);
-            cells[i].setColorFilter(pale ? 0xB8000000 : Color.TRANSPARENT);
+            boolean used = index < files.size();
+            tiles[i].frame.setVisibility(used ? VISIBLE : GONE);
+            tiles[i].describe(used && labels != null ? labels.get(index) : null,
+                    used && dimmed != null && dimmed.get(index));
         }
     }
 
@@ -170,10 +224,10 @@ final class Overview extends FrameLayout {
         int id = ++request;
         showLabels();
         for (int i = 0; i < PAGE; i++) {
-            ImageView cell = cells[i];
+            ImageView cell = tiles[i].image;
             int index = page * PAGE + i;
             // Dunkle Fläche, bis das Bild da ist, sonst wäre die markierte Kachel ganz gelb
-            cell.setImageDrawable(index < files.size() ? new ColorDrawable(0xFF242424) : null);
+            cell.setImageDrawable(index < files.size() ? new ColorDrawable(0xFF2C2C2E) : null);
             if (index >= files.size()) {
                 continue;
             }

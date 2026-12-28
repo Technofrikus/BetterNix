@@ -488,7 +488,7 @@ public class MainActivity extends Activity {
             List<File> photos = id.equals(ADD) ? new ArrayList<>() : library.photos(id);
             covers.add(photos.isEmpty() ? null : photos.get(0));
         }
-        picker.open(covers, pickerLabels(), pickerDimmed(), "Albumtaste: an / aus   |   OK: öffnen   |   Zurück: Diashow",
+        picker.open("Alben", covers, pickerLabels(), pickerDimmed(), "Albumtaste: an / aus   |   OK: öffnen   |   Zurück: Diashow",
                 Math.max(0, pickerViews.indexOf(selected)));
         clock.setVisibility(View.GONE);
         schedule();
@@ -543,7 +543,7 @@ public class MainActivity extends Activity {
         overviewFiles = photos;
         menu.close();
         picker.close();
-        overview.open(photos, null, null, "OK: Bild zeigen   |   Zurück: Alben", Math.max(0, photos.indexOf(deck.current())));
+        overview.open("Alben  ›  " + library.title(id), photos, null, null, "OK: Bild zeigen   |   Zurück: Alben", Math.max(0, photos.indexOf(deck.current())));
         schedule();
     }
 
@@ -579,24 +579,63 @@ public class MainActivity extends Activity {
     }
 
     private void openSettings() {
+        openSettings(0);
+    }
+
+    /** selected: die markierte Zeile, damit man aus einem Untermenü dorthin zurückkommt, wo man war. */
+    private void openSettings(int selected) {
+        List<Menu.Row> rows = settingRows(Settings.Key.INTERVAL, Settings.Key.ORDER, Settings.Key.LAYOUT);
+        rows.add(Menu.Row.submenu("Anzeige",
+                () -> "tags " + settings.text(Settings.Key.BRIGHTNESS) + ", abends " + settings.text(Settings.Key.EVENING),
+                () -> openGroup("Anzeige", 3, () -> library.title(view) + ": " + count(deck.size()),
+                        settingRows(Settings.Key.BRIGHTNESS, Settings.Key.EVENING, Settings.Key.DAYS, Settings.Key.TURN,
+                                Settings.Key.CLOCK))));
+        rows.add(Menu.Row.submenu("Abschalten", this::offSummary,
+                () -> openGroup("Abschalten", 4, power::sensorStatus,
+                        settingRows(Settings.Key.IDLE, Settings.Key.NIGHT_FROM, Settings.Key.NIGHT_TO))));
+        rows.add(Menu.Row.submenu("WLAN und Abgleich",
+                () -> settings.isOn(Settings.Key.ADB) ? "WLAN-ADB an" : ip() == 0 ? "kein WLAN" : "verbunden",
+                this::openNetwork));
+        menu.open("Einstellungen", rows, () -> library.title(view) + ": " + count(deck.size()) + "   |   " + network()
+                + "\n" + sync.status() + "\n" + power.sensorStatus(), this::closeOverlays, selected);
+        schedule();
+    }
+
+    private void openNetwork() {
         List<Menu.Row> rows = new ArrayList<>();
         rows.add(Menu.Row.action(() -> "Jetzt mit iCloud abgleichen", sync::now));
-        for (Settings.Key key : Settings.Key.values()) {
-            rows.add(setting(key));
-        }
         rows.add(Menu.Row.action(() -> "WLAN-Einstellungen …", () -> {
             closeOverlays();
             startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
         }));
-        menu.open("Einstellungen", rows, () -> library.title(view) + ": " + deck.size() + " Bilder   |   " + network()
-                + "\n" + sync.status() + "\n" + power.sensorStatus(), this::closeOverlays);
-        schedule();
+        rows.add(setting(Settings.Key.ADB));
+        openGroup("WLAN und Abgleich", 5, () -> network() + "\n" + sync.status(), rows);
+    }
+
+    /** Untermenü der Einstellungen; place: seine Zeile im Hauptmenü. */
+    private void openGroup(String title, int place, Supplier<String> info, List<Menu.Row> rows) {
+        menu.open("Einstellungen  ›  " + title, rows, info, () -> openSettings(place));
+    }
+
+    private List<Menu.Row> settingRows(Settings.Key... keys) {
+        List<Menu.Row> rows = new ArrayList<>();
+        for (Settings.Key key : keys) {
+            rows.add(setting(key));
+        }
+        return rows;
+    }
+
+    private String offSummary() {
+        String idle = settings.get(Settings.Key.IDLE) == 0 ? "" : settings.text(Settings.Key.IDLE);
+        String night = settings.get(Settings.Key.NIGHT_FROM) == 0 ? "" : "nachts ab " + settings.text(Settings.Key.NIGHT_FROM);
+        String both = idle + (idle.isEmpty() || night.isEmpty() ? "" : ", ") + night;
+        return both.isEmpty() ? "nie" : both;
     }
 
     /** Menü zu einer Kachel der Albumauswahl. Favoriten und Ähnliches haben nichts einzustellen. */
     private void openAlbum(String id) {
         List<Menu.Row> rows = new ArrayList<>();
-        rows.add(Menu.Row.action(() -> "Bilder ansehen und auswählen …", () -> openOverview(id)));
+        rows.add(Menu.Row.submenu("Bilder ansehen und auswählen", () -> "", () -> openOverview(id)));
         rows.add(Menu.Row.action(() -> id.equals(Library.ALL) ? "Diashow abspielen" : "Nur diese abspielen (bis 4 Uhr früh)",
                 () -> play(id)));
         Library.Album album = library.album(id);
@@ -619,7 +658,7 @@ public class MainActivity extends Activity {
                 asked[0] = true;
             }));
         }
-        menu.open(library.title(id), rows, () -> count(library.photos(id).size())
+        menu.open("Alben  ›  " + library.title(id), rows, () -> count(library.photos(id).size())
                 + (album == null ? "" : id.startsWith(Library.NIXPLAY) ? ". Alte Nixplay-Bilder, nur auf dem Rahmen."
                 : ". In iCloud ändert sich hier nichts."), () -> openPicker(id));
     }
@@ -673,7 +712,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < shownFiles.size(); i++) {
                 File photo = shownFiles.get(i);
                 String title = "Foto " + shownPlaces.get(i);
-                rows.add(Menu.Row.action(() -> title + " …", () -> {
+                rows.add(Menu.Row.submenu(title, () -> "", () -> {
                     List<Menu.Row> photoRows = new ArrayList<>();
                     addPhotoRows(photoRows, photo);
                     menu.open(title, photoRows, describe(photo), this::openPhotoMenu);

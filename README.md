@@ -22,7 +22,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 
 ### Schnelleinstieg
 
-1. Am Rahmen: Zahnrad, „WLAN-ADB“ auf „An“ (nach jedem Neustart nötig), IP unten im Menü ablesen
+1. Am Rahmen: Zahnrad, „WLAN und Abgleich“, „WLAN-ADB“ auf „An“ (nach jedem Neustart nötig), IP unten im Menü ablesen
 2. `adb connect 192.168.177.49:5555`
 3. `app/build.sh install 192.168.177.49`
 4. Danach WLAN-ADB wieder ausschalten
@@ -59,7 +59,7 @@ Hängt gleichzeitig das USB-Kabel dran, braucht `adb` ein Ziel: `-d` für USB, `
 
 ### ADB über WLAN
 
-Normalerweise aus. Einschalten im Zahnrad-Menü unter „WLAN-ADB“, gilt bis zum Ausschalten oder
+Normalerweise aus. Einschalten im Zahnrad-Menü unter „WLAN und Abgleich“, gilt bis zum Ausschalten oder
 bis zum nächsten Neustart. Die IP-Adresse steht unten im Menü:
 
     adb connect <IP>:5555
@@ -76,7 +76,7 @@ SELinux `permissive` ist. Folge: Jede andere installierte App könnte das auch.
 
 ### WLAN wechseln
 
-Zahnrad-Menü, „WLAN-Einstellungen“, OK (öffnet nach einem Neustart erst nach einigen Sekunden).
+Zahnrad-Menü, „WLAN und Abgleich“, „WLAN-Einstellungen“, OK (öffnet nach einem Neustart erst nach einigen Sekunden).
 Netz wählen, Passwort mit der Bildschirmtastatur eingeben oder per USB vom Mac aus eintippen:
 
     bash tools/wlan-text.sh
@@ -130,7 +130,7 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `BlackHome.java` | Schwarzes Bild beim Einschalten, bis Android `MainActivity` starten darf |
 | `Iris.java` | Blende, die sich beim Start auf das erste Bild öffnet |
 | `Menu.java` | Anzeige und Bedienung eines Menüs |
-| `Settings.java` | Gespeicherte Einstellungen, neue Einträge kommen in `Key` |
+| `Settings.java` | Gespeicherte Einstellungen, neue Einträge kommen in `Key` und in `MainActivity.openSettings` ins Menü |
 | `Overview.java` | Raster mit 5×3 Kacheln, für Bilder und Alben |
 | `Library.java` | Bestand: Alben, Favoriten, Ausgeblendete, An/Aus/Saison |
 | `Deck.java` | Reihenfolge der Diashow |
@@ -159,7 +159,7 @@ Der Bildschirm wird ohne Rand gefüllt: mit einem Querformat oder mit zwei bis v
 durch 6 Pixel breite schwarze Striche. Umschalten im Zahnrad-Menü unter „Darstellung“ (mehrere Fotos /
 einzeln, Vollbild / einzeln, ganzes Foto).
 
-- **Zusammen zeigen** (Zahnrad-Menü): so viele Tage dürfen Fotos vom ersten Foto der Collage entfernt sein, von
+- **Zusammen zeigen** (Zahnrad-Menü, „Anzeige“): so viele Tage dürfen Fotos vom ersten Foto der Collage entfernt sein, von
   „selber Tag“ (Standard) über „± 1 Tag“ bis „± 1 Jahr“ oder „Datum egal“. Nach Uhrzeit nächstgelegene haben Vorrang
   und dürfen auch von weiter hinten im Durchlauf kommen. Gibt es kein passendes, erscheint das Foto allein. Datum und
   Uhrzeit stehen im Dateinamen (iCloud, Nixplay), Fotos ohne Datum erscheinen allein. Der Tag wechselt um 1 oder 2 Uhr
@@ -187,7 +187,7 @@ die Prüfsumme und legt den nötigen Teil in `app/libs/` ab. Die App wird dadurc
 
 Hinzufügen: Albumtaste, Kachel „Album hinzufügen“, QR-Code mit dem iPhone im selben WLAN scannen, Link einfügen.
 Die Seite läuft unverschlüsselt nur im Heimnetz, unter einer zufälligen Adresse und nur, solange der QR-Code zu sehen
-ist (höchstens 10 Minuten). Entfernen: Albumtaste, Album mit OK öffnen. Abgleich von Hand: Zahnrad, „Jetzt mit iCloud abgleichen“.
+ist (höchstens 10 Minuten). Entfernen: Albumtaste, Album mit OK öffnen. Abgleich von Hand: Zahnrad, „WLAN und Abgleich“, „Jetzt mit iCloud abgleichen“.
 
 Die Album-Links stehen in `/sdcard/Rahmen/alben.txt`, einer pro Zeile (`https://photos.icloud.com/shared/album/…`,
 Album ab iOS 27, Zugriff für jeden mit dem Link). Zeilen mit `#` werden übersprungen. Ein Link ist wie ein
@@ -229,7 +229,7 @@ sonst gilt die EXIF-Drehung.
 | Ein/Aus | dunkel, bis eine Taste gedrückt wird | ebenso | ebenso |
 | Bilderstapel (F2, „Albumtaste“) | Albumauswahl | Albumauswahl | markiertes Album an/aus, in der Bildübersicht: zurück zu den Alben |
 | Zahnrad (F4) | Einstellungen | schließen | Einstellungen |
-| Links / Rechts | voriges / nächstes Bild | Wert ändern | auswählen |
+| Links / Rechts | voriges / nächstes Bild | Wert ändern, Rechts öffnet auch Untermenüs | auswählen |
 | Hoch / Runter | langsamer / schneller wechseln | Zeile wählen | auswählen |
 | OK | Menü zum Bild: Pause, Favorit, Ausblenden | ausführen | Menü zum Album (Bilder ansehen, nur dieses abspielen, Saison, entfernen), Bild anzeigen |
 | Zurück | Einblendung schließen | eine Ebene zurück | eine Ebene zurück |
@@ -246,9 +246,20 @@ sonst gilt die EXIF-Drehung.
 - Favoriten und Ausblenden gelten nur auf dem Rahmen und gehen bei einer Deinstallation verloren. Bearbeitet man
   ein Foto in iCloud, gilt es als neues Bild. Ausgeblendete Bilder haben eine eigene Kachel in der Albumauswahl
 
+### Einstellungen (Zahnrad)
+
+Bildwechsel, Reihenfolge und Darstellung stehen direkt im Hauptmenü, der Rest in Gruppen. Hinter jeder Gruppe steht das
+Wichtigste daraus, OK oder Rechts öffnet sie:
+
+| Gruppe | Inhalt |
+|---|---|
+| Anzeige | Helligkeit tags und abends, Zusammen zeigen, Ausrichtung, Uhrzeit |
+| Abschalten | Aus ohne Bewegung, Nachtruhe ab und bis |
+| WLAN und Abgleich | Jetzt mit iCloud abgleichen, WLAN-Einstellungen, WLAN-ADB |
+
 ### Ausrichtung
 
-- „Ausrichtung“ im Zahnrad-Menü: automatisch nach Lagesensor oder fest quer, hochkant oder hochkant andersherum
+- „Ausrichtung“ im Zahnrad-Menü unter „Anzeige“: automatisch nach Lagesensor oder fest quer, hochkant oder hochkant andersherum
 - Eine neue Lage gilt nach gut einer Sekunde. Im Dunkeln dreht die Anzeige erst beim Wecken
 - Hochkant stehen Collagen in Zeilen statt Spalten, die Übersicht hat 3 mal 5 statt 5 mal 3 Kacheln
 - Der Sensor wird selbst ausgewertet: Er meldet auf dem Standfuß -25° Neigung, darunter gibt Androids Erkennung auf

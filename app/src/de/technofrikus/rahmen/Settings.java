@@ -12,7 +12,7 @@ final class Settings {
     static final float MIN_BACKLIGHT = 0.04f;
 
     private static final String[] BRIGHTNESS_TEXT =
-            {"1 %", "2 %", "3 %", "5 %", "10 %", "20 %", "35 %", "50 %", "75 %", "100 %"};
+            {"1 %", "2 %", "3 %", "5 %", "7 %", "10 %", "20 %", "35 %", "50 %", "75 %", "100 %"};
     /** Früheste Zeiten in Minuten, danach geht es in halben Stunden weiter. */
     private static final int NIGHT_FROM_FIRST = 18 * 60;
     private static final int NIGHT_TO_FIRST = 4 * 60;
@@ -20,8 +20,8 @@ final class Settings {
     enum Key {
         INTERVAL("bildwechsel", "Bildwechsel", 1, "10 s", "20 s", "1 min", "5 min", "15 min", "1 Stunde", "6 Stunden",
                 "1 Tag"),
-        BRIGHTNESS("helligkeit_tags", "Helligkeit tags", 5, BRIGHTNESS_TEXT),
-        EVENING("helligkeit_abends", "Helligkeit abends", 4, BRIGHTNESS_TEXT),
+        BRIGHTNESS("helligkeit_tags", "Helligkeit tags", 6, BRIGHTNESS_TEXT),
+        EVENING("helligkeit_abends", "Helligkeit abends", 5, BRIGHTNESS_TEXT),
         IDLE("idle", "Aus ohne Bewegung", 2, "nie", "nach 5 min", "nach 15 min", "nach 30 min", "nach 60 min"),
         NIGHT_FROM("nachtruhe_ab", "Nachtruhe ab", 11, times("aus", NIGHT_FROM_FIRST, 17)),
         NIGHT_TO("nachtruhe_bis", "Nachtruhe bis", 4, times(null, NIGHT_TO_FIRST, 13)),
@@ -49,7 +49,10 @@ final class Settings {
     private static final int[] INTERVALS_S = {10, 20, 60, 300, 900, 3600, 6 * 3600, 24 * 3600};
     /** Bis Version 0.6: 5, 10, 20, 30, 60 und 300 Sekunden. */
     private static final int[] OLD_INTERVALS = {0, 0, 1, 1, 2, 3};
-    private static final int[] BRIGHTNESS_PERCENT = {1, 2, 3, 5, 10, 20, 35, 50, 75, 100};
+    private static final int[] BRIGHTNESS_PERCENT = {1, 2, 3, 5, 7, 10, 20, 35, 50, 75, 100};
+    /** Diese Stufe (7 %) kam später dazu, ältere gespeicherte Werte ab hier rücken eins weiter. */
+    private static final int ADDED_BRIGHTNESS = 4;
+    private static final String BRIGHTNESS_MIGRATED = "helligkeit_mit_7";
     private static final int[] DAYS_APART = {0, 1, 2, 3, 5, 7, 14, 30, 90, 365, Days.ANY};
     private static final int[] IDLE_MIN = {0, 5, 15, 30, 60};
     /** Bis Version 0.5 gab es feste Paare zur Auswahl. */
@@ -74,16 +77,24 @@ final class Settings {
         return texts.toArray(new String[0]);
     }
 
-    /** Übernimmt Werte aus Version 0.5 und 0.6, wo die Auswahllisten andere waren. */
+    /** Übernimmt Werte aus älteren Versionen, wo die Auswahllisten andere waren. */
     private void migrate() {
         SharedPreferences.Editor edit = prefs.edit();
         String[] renamed = {"brightness", "evening"};
         Key[] now = {Key.BRIGHTNESS, Key.EVENING};
         for (int i = 0; i < renamed.length; i++) {
+            int old = -1;
             if (prefs.contains(renamed[i])) {
-                edit.putInt(now[i].name, prefs.getInt(renamed[i], 0) + 3).remove(renamed[i]);
+                old = prefs.getInt(renamed[i], 0) + 3;
+                edit.remove(renamed[i]);
+            } else if (prefs.contains(now[i].name) && !prefs.contains(BRIGHTNESS_MIGRATED)) {
+                old = prefs.getInt(now[i].name, 0);
+            }
+            if (old >= 0) {
+                edit.putInt(now[i].name, old >= ADDED_BRIGHTNESS ? old + 1 : old);
             }
         }
+        edit.putBoolean(BRIGHTNESS_MIGRATED, true);
         if (prefs.contains("interval")) {
             int old = Math.max(0, Math.min(OLD_INTERVALS.length - 1, prefs.getInt("interval", 0)));
             edit.putInt(Key.INTERVAL.name, OLD_INTERVALS[old]).remove("interval");
