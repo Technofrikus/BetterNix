@@ -110,9 +110,7 @@ public class LogicTest {
         check(Days.distance(first, first + 86399, 0) == 86399 && Days.distance(first, first - 1, 0) == -1, "selber Tag");
         check(Days.distance(first, first - 100, 1) == 100, "über Mitternacht");
         check(Days.distance(noon, first + 4 * 86400 - 1, 3) > 0 && Days.distance(noon, first + 4 * 86400, 3) == -1, "± 3");
-        check(Days.distance(noon, noon + 59, 0) > 86399 && Days.distance(noon, noon + 60, 0) == 60, "Serie");
-        check(Days.burst(noon, noon - 59) && !Days.burst(noon, noon + 60), "Serie erkannt");
-        check(!Days.burst(Days.UNKNOWN, Days.UNKNOWN), "Serie ohne Datum");
+        check(Days.distance(noon, noon + 2, 0) == 2 && Days.distance(noon, noon, 0) == 0, "Serie");
         check(Days.distance(first, first + 366 * 86400L - 1, 365) > 0, "ein Jahr");
         check(Days.distance(Days.UNKNOWN, Days.UNKNOWN, 365) == -1, "unbekannt");
         check(Days.distance(Days.UNKNOWN, noon, Days.ANY) == 0, "egal");

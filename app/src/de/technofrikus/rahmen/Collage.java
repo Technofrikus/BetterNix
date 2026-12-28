@@ -122,7 +122,7 @@ final class Collage {
     private Result compose(File first, double firstAspect, List<File> partners, List<Double> aspects, int count,
             int width, int height) {
         int tries = 0;
-        for (List<Integer> group : groups(partners, count - 1)) {
+        for (List<Integer> group : groups(partners.size(), count - 1)) {
             List<Integer> order = new ArrayList<>(group);
             order.add(-1); // steht für first
             // Dieselben Fotos liegen immer gleich, auch beim Zurückblättern
@@ -199,36 +199,12 @@ final class Collage {
     }
 
     /** Alle Auswahlen von size aus den Nummern 0 bis n-1, frühere Fotos zuerst. */
-    private static List<List<Integer>> groups(List<File> partners, int size) {
+    private static List<List<Integer>> groups(int n, int size) {
         List<List<Integer>> all = new ArrayList<>();
-        collect(all, new ArrayList<>(), partners.size(), size);
+        collect(all, new ArrayList<>(), n, size);
         // Nach dem spätesten Foto sortiert bleibt die Reihenfolge der Diashow weitgehend erhalten
         Collections.sort(all, (a, b) -> a.isEmpty() ? 0 : a.get(size - 1) - b.get(size - 1));
-        // Fast gleiche Fotos nur zusammen, wenn sonst nichts passt
-        long[] times = new long[partners.size()];
-        for (int i = 0; i < times.length; i++) {
-            times[i] = Days.time(partners.get(i).getName());
-        }
-        List<List<Integer>> similar = new ArrayList<>();
-        for (List<Integer> group : all) {
-            if (hasBurst(group, times)) {
-                similar.add(group);
-            }
-        }
-        all.removeIf(group -> hasBurst(group, times));
-        all.addAll(similar);
         return all;
-    }
-
-    private static boolean hasBurst(List<Integer> group, long[] times) {
-        for (int i = 0; i < group.size(); i++) {
-            for (int j = 0; j < i; j++) {
-                if (Days.burst(times[group.get(i)], times[group.get(j)])) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private static void collect(List<List<Integer>> all, List<Integer> picked, int n, int size) {

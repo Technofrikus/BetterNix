@@ -158,10 +158,10 @@ durch 6 Pixel breite schwarze Striche. Umschalten im Zahnrad-Menü unter „Dars
 einzeln, Vollbild / einzeln, ganzes Foto).
 
 - **Zusammen zeigen** (Zahnrad-Menü): so viele Tage dürfen Fotos vom ersten Foto der Collage entfernt sein, von
-  „selber Tag“ (Standard) über „± 1 Tag“ bis „± 1 Jahr“ oder „Datum egal“. Nach Uhrzeit nächstgelegene haben Vorrang,
-  nur fast gleichzeitige (unter einer Minute) kommen erst zuletzt zusammen. Die Partner dürfen auch
-  von weiter hinten im Durchlauf kommen. Gibt es kein passendes, erscheint das Foto allein. Datum und Uhrzeit stehen
-  im Dateinamen (iCloud, Nixplay), Fotos ohne Datum erscheinen allein. Der Tag wechselt um 1 oder 2 Uhr (Weltzeit)
+  „selber Tag“ (Standard) über „± 1 Tag“ bis „± 1 Jahr“ oder „Datum egal“. Nach Uhrzeit nächstgelegene haben Vorrang
+  und dürfen auch von weiter hinten im Durchlauf kommen. Gibt es kein passendes, erscheint das Foto allein. Datum und
+  Uhrzeit stehen im Dateinamen (iCloud, Nixplay), Fotos ohne Datum erscheinen allein. Der Tag wechselt um 1 oder 2 Uhr
+  (Weltzeit)
 - **Auswahl:** aus höchstens 12 Fotos in diesem Abstand. Kein Foto verliert mehr als 23 % (allein 26 %). Hätte ein Foto
   allein einen Rand, helfen auch schon gezeigte aus demselben Zeitraum aus. Wie oft ein, zwei, drei oder vier
   Fotos angestrebt werden, steht in `Collage.SHARE`

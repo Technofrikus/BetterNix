@@ -10,7 +10,6 @@ final class Days {
     static final int ANY = -1;
 
     private static final int DAY = 24 * 60 * 60;
-    private static final int BURST = 60;
     private static final Pattern DATE = Pattern.compile(
             "(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})(\\d{2})_[0-9a-f]{16}(_r\\d+)?\\.jpg");
 
@@ -36,7 +35,7 @@ final class Days {
 
     /**
      * Abstand zweier Aufnahmezeiten in Sekunden, -1 wenn mehr als allowed Kalendertage dazwischenliegen oder eine
-     * unbekannt ist. Fast gleichzeitige Fotos zählen einen Tag weiter weg. Bei ANY immer 0.
+     * unbekannt ist. Bei ANY immer 0.
      */
     static int distance(long time, long other, int allowed) {
         if (allowed == ANY) {
@@ -45,12 +44,6 @@ final class Days {
         if (time == UNKNOWN || other == UNKNOWN || Math.abs(time / DAY - other / DAY) > allowed) {
             return -1;
         }
-        int distance = (int) Math.abs(time - other);
-        return distance < BURST ? distance + DAY : distance;
-    }
-
-    /** Wahrscheinlich fast dasselbe Bild: weniger als eine Minute auseinander. */
-    static boolean burst(long time, long other) {
-        return time != UNKNOWN && other != UNKNOWN && Math.abs(time - other) < BURST;
+        return (int) Math.abs(time - other);
     }
 }
