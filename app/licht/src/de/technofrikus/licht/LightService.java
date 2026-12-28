@@ -7,6 +7,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
+import android.provider.Settings;
 import android.util.Log;
 
 import java.io.BufferedReader;
@@ -17,13 +18,16 @@ import java.util.Arrays;
 
 /**
  * Stellt die Hintergrundbeleuchtung auf 0 (ganz aus) bis 255. Kann bewusst nur das, denn der Dienst
- * hat Systemrechte. Nachrichten: what = 1, arg1 = Stufe.
+ * hat Systemrechte. Nachrichten: what = 1, arg1 = Stufe; what = 2, arg1 = Stufe für den nächsten Start.
  */
 public final class LightService extends Service {
     private static final String TAG = "Rahmen";
     private static final String CLIENT = "de.technofrikus.rahmen";
     private static final String FILE = "/sys/class/backlight/backlight/brightness";
     private static final int SET = 1;
+    private static final int REMEMBER = 2;
+    /** Liest /system/etc/init/rahmen.rc beim Einschalten. */
+    private static final String PROPERTY = "persist.sys.rahmen.licht";
     /** Verschwindet die Rahmen-App, soll niemand vor einem dunklen Bildschirm stehen. */
     private static final int FALLBACK = 60;
     private static final int VISIBLE = 10;
@@ -32,8 +36,13 @@ public final class LightService extends Service {
         @Override
         public void handleMessage(Message message) {
             String[] senders = getPackageManager().getPackagesForUid(message.sendingUid);
-            if (message.what == SET && senders != null && Arrays.asList(senders).contains(CLIENT)) {
+            if (senders == null || !Arrays.asList(senders).contains(CLIENT)) {
+                return;
+            }
+            if (message.what == SET) {
                 set(Math.max(0, Math.min(255, message.arg1)));
+            } else if (message.what == REMEMBER) {
+                remember(Math.max(1, Math.min(255, message.arg1)));
             }
         }
     });
@@ -49,6 +58,18 @@ public final class LightService extends Service {
             set(FALLBACK);
         }
         return false;
+    }
+
+    /** Für die Zeit vor dem Start der Rahmen-App: erst gilt die Property, dann Androids eigene Helligkeit. */
+    private void remember(int level) {
+        try {
+            Class.forName("android.os.SystemProperties").getMethod("set", String.class, String.class)
+                    .invoke(null, PROPERTY, String.valueOf(level));
+            Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.max(VISIBLE, level));
+            Log.i(TAG, "Beleuchtung beim Start: " + level);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "Startbeleuchtung nicht gespeichert: " + e);
+        }
     }
 
     private static int current() {

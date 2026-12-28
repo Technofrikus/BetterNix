@@ -16,6 +16,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Alte Nixplay-Fotos sind als Alben wiederhergestellt
 - Quer und hochkant, der Rahmen erkennt seine Lage selbst
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
+- Eigenes Startlogo und eigene Bootanimation, danach öffnet sich eine Blende auf das erste Foto
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
 
 ### Schnelleinstieg
@@ -29,8 +30,7 @@ Hängt gleichzeitig das USB-Kabel dran, braucht `adb` ein Ziel: `-d` für USB, `
 
 ## Nächste Schritte
 
-1. **Startlogo:** siehe `PLAN.md`
-2. Ideen: feste IP im Router, Wetter oder Kalender einblenden
+1. Ideen: feste IP im Router, Wetter oder Kalender einblenden
 
 ## Hardware
 
@@ -126,6 +126,8 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | Datei in `app/src/de/technofrikus/rahmen/` | Inhalt |
 |---|---|
 | `MainActivity.java` | Diashow, Tasten, Inhalt der Menüs |
+| `BlackHome.java` | Schwarzes Bild beim Einschalten, bis Android `MainActivity` starten darf |
+| `Iris.java` | Blende, die sich beim Start auf das erste Bild öffnet |
 | `Menu.java` | Anzeige und Bedienung eines Menüs |
 | `Settings.java` | Gespeicherte Einstellungen, neue Einträge kommen in `Key` |
 | `Overview.java` | Raster mit 5×3 Kacheln, für Bilder und Alben |
@@ -268,7 +270,7 @@ fast untätig (Last um 0,1), deshalb wecken Fernbedienung und Bewegungsmelder.
 **Hilfs-App „Rahmen-Licht“ (`app/licht/`, Paket `de.technofrikus.licht`):** schreibt
 `/sys/class/backlight/backlight/brightness`, das dürfen nur root und `system`. Sie läuft als `android.uid.system`, weil
 sie mit dem öffentlichen AOSP-Testschlüssel signiert ist, den auch die Firmware benutzt (`app/build.sh` lädt ihn). Sie
-nimmt nur Nachrichten der Rahmen-App an und kann nur die Beleuchtung ändern. Stürzt die Rahmen-App im Dunkeln ab, macht
+nimmt nur Nachrichten der Rahmen-App an und kann nur die Beleuchtung ändern, sofort oder für den nächsten Start. Stürzt die Rahmen-App im Dunkeln ab, macht
 sie das Licht wieder an. Der Schlüssel ist öffentlich: Jeder könnte damit Apps mit Systemrechten für den Rahmen bauen.
 
 Untersucht am 28.12.2026:
@@ -294,6 +296,72 @@ Untersucht am 28.12.2026:
 
 Auf die Einschalttaste reagiert Android nicht von selbst, den Standby übernimmt die App.
 Mitlesen: `adb shell getevent -lt` oder `adb logcat -s Rahmen`.
+
+## Startlogo und Startvorgang (`tools/bootlogo/`)
+
+Eingerichtet und gemessen am 28.12.2026. Zeiten in Sekunden ab Kernelstart:
+
+| Zeit | Was passiert |
+|---|---|
+| 0 bis 5 | Erstes Logo aus der Partition `resource`, Beleuchtung anfangs 200 von 255 |
+| 3 | `rahmen.rc` dunkelt auf die gemerkte Stufe ab und sperrt die Helligkeit |
+| 5 | Die Bootanimation beginnt |
+| 13 | Android zeigt den vorläufigen Startbildschirm (`BlackHome`) |
+| 16 | Android ist fertig, `MainActivity` startet |
+| 19 | Die Firmware gibt das Endsignal, die Animation spielt ihren Durchlauf und den Abschluss zu Ende |
+| 21 | Animation zu Ende, Helligkeit wieder frei, die App öffnet ihre Blende |
+
+### Dateien
+
+| Datei | Ziel auf dem Rahmen | Original in `backup/` |
+|---|---|---|
+| `bootanimation.zip` | `/system/media/bootanimation.zip` | `bootanimation-original.zip` |
+| `bootanim.rc` | `/system/etc/init/bootanim.rc` | `bootanim-original.rc` |
+| `rahmen.rc` | `/system/etc/init/rahmen.rc` | gab es nicht |
+| `logos.bin` | `mmcblk0p4` (`resource`), ab Sektor 107, 676 Sektoren | `logos-original.bin`, ganze Partition: `resource-original.img` |
+
+`vorschau.html` ist Quelle und Vorschau der Animation, `python3 tools/bootlogo/bauen.py` baut daraus die ZIP.
+`bootanimation.mp4` und `logo.png` sind nur zum Ansehen.
+
+**Aufspielen nach `/system`:** Datei nach `/data/local/tmp` schieben, dann mit `su 0`:
+
+    mount -o rw,remount /system      # "remount,rw" scheitert mit "Device or resource busy"
+    cp /data/local/tmp/<datei> <ziel>
+    chmod 644 <ziel>
+    chcon u:object_r:system_file:s0 <ziel>
+    mount -o ro,remount /system
+
+**Zurück zum Original:** Mit der originalen `bootanim.rc` muss auch `rahmen.rc` weg. Sie gibt die Helligkeit erst frei, wenn
+der Dienst `rahmenanim` endet, und den gibt es nur in unserer `bootanim.rc`.
+
+**Logo schreiben** (mit `su 0`, vorher und nachher die Prüfsumme der ganzen Partition vergleichen):
+
+    dd if=logos.bin of=/dev/block/mmcblk0p4 bs=512 seek=107 count=676
+
+Daneben liegt in derselben Partition der Gerätebaum (Sektor 4 bis 106), den der Rahmen zum Starten braucht.
+
+### Erkenntnisse
+
+- **Bootanimation:** `desc.txt` mit drei Teilen vom Typ `c`. Die Schleife (`c 0`) spielt nach dem Endsignal ihren Durchlauf zu
+  Ende, danach kommt der Abschluss. Die ZIP muss unkomprimiert sein, `trim.txt` wird unterstützt
+- **Die Firmware weicht von Android ab:** Sie wartet nach dem Zeichnen des Sperrbildschirms 3 Sekunden, setzt
+  `service.bootanim.exit=1` und stoppt im selben Moment den Dienst `bootanim` (in `KeyguardServiceDelegate`, `services.odex`).
+  Der Abschluss lief deshalb nie. Jetzt ist `bootanim` nur ein Auslöser, die Animation spielt der Dienst `rahmenanim`
+- **Speicher:** Die Animation braucht 210 bis 270 MB, danach ist alles wieder frei. 24 Bilder/s laufen ohne Aussetzer
+- **Testen ohne Neustart** (mit `su 0`): `setprop service.bootanim.exit 0`, `setprop ctl.start bootanim`, beenden mit
+  `setprop service.bootanim.exit 1`
+- **Weißes Bild vor der App:** Das war `FallbackHome` aus den Android-Einstellungen. Es läuft, bis der Nutzer entsperrt ist, auch
+  ohne Sperrbildschirm. `BlackHome` ist `directBootAware` und hat Priorität -500: höher als `FallbackHome` (-1000), niedriger
+  als `MainActivity`
+- **Helligkeit:** Android setzt beim Hochfahren eine eigene, hellere Stufe und regelt sie herunter, genau wenn es
+  `sys.boot_completed` meldet. Als Ende der Sperre taugt das deshalb nicht. Die gemerkte Stufe steht in
+  `persist.sys.rahmen.licht` und in Androids Einstellung `screen_brightness`
+- **Uhr:** Solange Januar 2013 gilt, ist der Sonnenstand falsch. Bis zum Abgleich nimmt die App die letzte Helligkeit
+- **Logo:** Zweimal BMP, 240×240, 24 Bit (`logo.bmp`, `logo_kernel.bmp`), 1:1 in der Bildmitte. Angezeigt wird die Kopie in
+  `resource`. Die Kopien in `boot` und `recovery` sind unverändert, der Bootloader prüft bei beiden eine Prüfsumme
+- **Partitionen im Backup:** Die Startsektoren aus `mtdparts` gelten plus `0x2000`, `resource` beginnt also bei Sektor 40960
+- **Startprotokoll:** WLAN-ADB ist nach dem Neustart aus. Schaltet man es bald ein, enthält `adb logcat -d -b all` noch den
+  ganzen Start
 
 ## Backup (`backup/`)
 

@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
     private static final long OVERDUE_MS = 3000;
     /** Danach ist auch eine gleitende Helligkeitsänderung von Android zu Ende. */
     private static final long FADED_MS = 3000;
+    /** So lange nach der Bootanimation ist die Beleuchtung sicher wieder freigegeben, siehe tools/bootlogo/rahmen.rc. */
+    private static final long UNLOCKED_MS = 1000;
     /** Kachel „Album hinzufügen“ in der Albumauswahl. */
     private static final String ADD = "neu";
     private static final int QR_CELL = 16;
@@ -115,6 +117,7 @@ public class MainActivity extends Activity {
     private TextView hint;
     private Clock clock;
     private View curtain;
+    private Iris iris;
     private View qr;
     private Menu menu;
     private Overview picker;
@@ -138,6 +141,8 @@ public class MainActivity extends Activity {
     /** Die Hilfs-App hat die Beleuchtung unter das gestellt, was Android kennt. */
     private boolean lowered;
     private boolean wifiAdb;
+    /** Zuletzt an die Hilfs-App gemeldete Startstufe. */
+    private int remembered;
     private String day;
 
     @Override
@@ -228,6 +233,7 @@ public class MainActivity extends Activity {
         root.addView(hint, hintLp);
         root.addView(curtain);
         setContentView(root);
+        iris = new Iris(root, ui, () -> ui.postDelayed(this::renewBacklight, UNLOCKED_MS));
         measureScreen();
     }
 
@@ -771,9 +777,24 @@ public class MainActivity extends Activity {
                 .format(new Date(System.currentTimeMillis() - DAY_START_MS));
     }
 
+    /** Nach dem Einschalten stimmt die Uhr noch nicht, bis dahin gilt die Helligkeit von vor dem Ausschalten. */
+    private float brightness() {
+        long now = System.currentTimeMillis();
+        return now > Sync.CLOCK_VALID_MS ? settings.brightness(now) : settings.lastBrightness();
+    }
+
+    private void rememberBrightness() {
+        int level = Math.max(1, Math.round(255 * brightness()));
+        if (backlight.available() && level != remembered && System.currentTimeMillis() > Sync.CLOCK_VALID_MS) {
+            remembered = level;
+            settings.setLastBrightness(level / 255f);
+            backlight.remember(level);
+        }
+    }
+
     private void applyBrightness() {
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
-        float brightness = settings.brightness(System.currentTimeMillis());
+        float brightness = brightness();
         float wanted = Math.max(brightness, Settings.MIN_BACKLIGHT);
         int shade = 0;
         if (backlight.available()) {
@@ -794,6 +815,7 @@ public class MainActivity extends Activity {
             attrs.screenBrightness = wanted;
             getWindow().setAttributes(attrs);
         }
+        rememberBrightness();
         applyBacklight();
         ui.removeCallbacks(applyBacklight);
         ui.postDelayed(applyBacklight, FADED_MS);
@@ -805,7 +827,7 @@ public class MainActivity extends Activity {
             lowered = false; // Android oder die Hilfs-App stellt dann selbst eine sichtbare Helligkeit ein
             return;
         }
-        float brightness = settings.brightness(System.currentTimeMillis());
+        float brightness = brightness();
         if (power.isAsleep()) {
             backlight.set(0);
             lowered = true;
@@ -817,6 +839,12 @@ public class MainActivity extends Activity {
             backlight.set(Math.round(255 * getWindow().getAttributes().screenBrightness));
             lowered = false;
         }
+    }
+
+    /** Während der Bootanimation gehen Änderungen verloren, Android hält sie aber für erledigt. */
+    private void renewBacklight() {
+        lowered = true;
+        applyBacklight();
     }
 
     private void applySettings() {
@@ -920,6 +948,7 @@ public class MainActivity extends Activity {
         if (file == null) {
             hint(library.everything().isEmpty() ? "Noch keine Bilder: Albumtaste, Album hinzufügen"
                     : "Alle Alben sind ausgeschaltet: Albumtaste drücken");
+            iris.open();
             if (visible) {
                 ui.postDelayed(advance, RETRY_MS);
             }
@@ -995,8 +1024,13 @@ public class MainActivity extends Activity {
         front = back;
         back = old;
         front.setImageBitmap(bitmap);
-        front.setAlpha(0f);
         front.bringToFront();
+        if (back.getDrawable() == null) { // das erste Bild kommt mit der Blende statt mit der Überblendung
+            front.setAlpha(1f);
+            iris.open();
+            return;
+        }
+        front.setAlpha(0f);
         back.setAlpha(1f);
         front.animate().alpha(1f).setDuration(FADE_MS);
     }

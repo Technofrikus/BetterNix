@@ -1,6 +1,6 @@
 # Plan: Fotos, Organisation, Sensor und Startlogo
 
-Stand: 27.12.2026. Alles bis auf das Startlogo (Schritt 7) ist umgesetzt. Bedienung und Technik stehen in der README.
+Stand: 28.12.2026. Alles ist umgesetzt. Bedienung und Technik stehen in der README.
 
 ## Idee in einem Satz
 
@@ -94,15 +94,7 @@ koppeln, Fotos auswählen, hochladen. Der Rahmen holt die Bilder dann von dort s
 4. ~~**Familie einladen**~~ erledigt am 27.12.2026
 5. ~~**Organisation**~~ erledigt am 27.12.2026: Albumauswahl, Auswahlregeln, Ausblenden, Favorit, Album per QR-Code
 6. ~~**Bewegungsmelder und Helligkeit**~~ erledigt am 27.12.2026
-7. **Startlogo** (siehe unten)
-
-### Zu Schritt 7: Startlogo
-
-- Android-Animation: `/system/media/bootanimation.zip`, unkomprimiertes ZIP, PNGs 500×500, 24 Bilder/s,
-  weißer Hintergrund. Geringes Risiko, zuerst machen
-- Erstes Bild: `logo.bmp` und `logo_kernel.bmp`, BMP 240×240, 24 Bit, je 172854 Byte. Liegen in `resource`, mit
-  Kopien in `boot` und `recovery`. Welche Kopie angezeigt wird, ist offen. Erst angehen, wenn das Zurückspielen
-  des Backups geklärt ist
+7. ~~**Startlogo**~~ erledigt am 28.12.2026: Logo, Bootanimation, Blende. Technik in der README
 
 ## Geklärt und offen
 

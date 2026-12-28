@@ -141,6 +141,14 @@ final class Settings {
         return INTERVALS_S[get(Key.INTERVAL)] * 1000L;
     }
 
+    float lastBrightness() {
+        return prefs.getFloat("letzte_helligkeit", 0.1f);
+    }
+
+    void setLastBrightness(float brightness) {
+        prefs.edit().putFloat("letzte_helligkeit", brightness).apply();
+    }
+
     /** Gewünschte Helligkeit von 0 bis 1 passend zum Sonnenstand, auch unter MIN_BACKLIGHT. */
     float brightness(long now) {
         return Daylight.brightness(now, BRIGHTNESS_PERCENT[get(Key.EVENING)] / 100f,

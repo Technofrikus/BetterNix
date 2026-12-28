@@ -1,0 +1,21 @@
+# Ersetzt /system/etc/init/bootanim.rc.
+# Die Firmware setzt beim Bootende service.bootanim.exit=1 und stoppt im selben Moment den Dienst "bootanim". Damit der
+# Abschluss der Animation noch läuft, ist "bootanim" nur ein Auslöser, die Animation spielt der Dienst "rahmenanim".
+service bootanim /system/bin/sleep 1
+    class core
+    user graphics
+    group graphics audio
+    disabled
+    oneshot
+    seclabel u:r:bootanim:s0
+
+service rahmenanim /system/bin/bootanimation
+    class core
+    user graphics
+    group graphics audio
+    disabled
+    oneshot
+    writepid /dev/stune/top-app/tasks
+
+on property:init.svc.bootanim=running
+    start rahmenanim

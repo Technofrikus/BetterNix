@@ -1,0 +1,16 @@
+# Nach /system/etc/init/rahmen.rc. Der Kernel startet mit 200 von 255. Hier gleich dunkel, danach die Stufe, die sich die
+# Hilfs-App app/licht gemerkt hat (gibt es die Property noch nicht, bleibt es bei 25).
+on post-fs
+    write /sys/class/backlight/backlight/brightness 25
+
+on boot
+    write /sys/class/backlight/backlight/brightness ${persist.sys.rahmen.licht}
+    # Android stellt beim Hochfahren sonst mitten in der Animation kurz seine helle Standardstufe ein
+    chown root root /sys/class/backlight/backlight/brightness
+    chmod 0444 /sys/class/backlight/backlight/brightness
+
+# Nicht schon bei sys.boot_completed: genau dann regelt Android von seiner Standardstufe herunter, das Bild würde kurz hell.
+# Den Dienst rahmenanim gibt es nur mit unserer bootanim.rc, ohne sie bliebe die Helligkeit gesperrt.
+on property:init.svc.rahmenanim=stopped
+    chown system system /sys/class/backlight/backlight/brightness
+    chmod 0644 /sys/class/backlight/backlight/brightness

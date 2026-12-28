@@ -13,6 +13,7 @@ import android.util.Log;
 /** Verbindung zur Hilfs-App in app/licht. Ohne sie bleibt die Beleuchtung bei mindestens 10 von 255. */
 final class Backlight implements ServiceConnection {
     private static final int SET = 1;
+    private static final int REMEMBER = 2;
 
     private final Context context;
     private final Runnable onChange;
@@ -39,9 +40,18 @@ final class Backlight implements ServiceConnection {
 
     /** 0 (ganz aus) bis 255. */
     void set(int level) {
+        send(SET, level);
+    }
+
+    /** Mit dieser Stufe (1 bis 255) startet der Rahmen beim nächsten Einschalten. */
+    void remember(int level) {
+        send(REMEMBER, level);
+    }
+
+    private void send(int what, int level) {
         if (service != null) {
             try {
-                service.send(Message.obtain(null, SET, level, 0));
+                service.send(Message.obtain(null, what, level, 0));
             } catch (RemoteException e) {
                 Log.w("Rahmen", "Beleuchtung: " + e);
             }

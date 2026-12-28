@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Baut bootanimation.zip aus vorschau.html.
+
+Aufruf: python3 tools/bootlogo/bauen.py, dann die angezeigte Adresse in einem Browser öffnen.
+Der Browser zeichnet die Bilder und schickt sie zurück, danach beendet sich das Skript.
+Braucht ImageMagick (magick).
+"""
+import json, subprocess, zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ORT = Path(__file__).resolve().parent
+ZIEL = ORT / "bootanimation.zip"
+PORT = 8932
+TEILE = ["intro", "schleife", "abschluss"]
+
+# Die Schleife bleibt auf dem Rahmen komplett im Grafikspeicher (1 GB RAM insgesamt),
+# deshalb wird dort der schwarze Rand weggeschnitten und über trim.txt wieder ausgeglichen.
+AUSGABE = """
+const PX=c.width,k=document.createElement('canvas');k.width=k.height=PX;
+const kg=k.getContext('2d',{willReadFrequently:true});
+const bild=(cv)=>new Promise(r=>cv.toBlob(r,'image/png'));
+(async()=>{
+  const info={px:PX,fps:FPS,teile:TEILE,rand:{}};
+  let x0=PX,y0=PX,x1=0,y1=0;
+  for(let n=0;n<TEILE.schleife;n++){male(kg,PX,'schleife',n);const d=kg.getImageData(0,0,PX,PX).data;
+    for(let y=0;y<PX;y++)for(let x=0;x<PX;x++)if(d[(y*PX+x)*4]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  const r=info.rand.schleife=[x0,y0,x1-x0+1,y1-y0+1];
+  for(const t in TEILE)for(let n=0;n<TEILE[t];n++){male(kg,PX,t,n);let cv=k;
+    if(t=='schleife'){cv=document.createElement('canvas');cv.width=r[2];cv.height=r[3];cv.getContext('2d').drawImage(k,-r[0],-r[1])}
+    await fetch(`/${t}/${n}`,{method:'POST',body:await bild(cv)})}
+  await fetch('/fertig',{method:'POST',body:JSON.stringify(info)});
+  document.body.textContent='Fertig, bootanimation.zip ist gebaut.';
+})();
+"""
+bilder, info = {}, None
+
+
+class Seite(BaseHTTPRequestHandler):
+    def do_GET(self):
+        ende = "ein();requestAnimationFrame(tick);"
+        html = (ORT / "vorschau.html").read_text()
+        assert html.count(ende) == 1
+        self.antwort(html.replace(ende, AUSGABE).encode() if self.path == "/" else b"")
+
+    def do_POST(self):
+        global info
+        daten = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/fertig":
+            info = json.loads(daten)
+        else:
+            _, teil, n = self.path.split("/")
+            bilder[teil, int(n)] = daten
+        self.antwort(b"ok")
+
+    def antwort(self, daten):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(daten)
+
+    def log_message(self, *_):
+        pass
+
+
+def grau(png):
+    return subprocess.run(["magick", "png:-", "-alpha", "off", "-colorspace", "Gray", "-strip",
+                           "-define", "png:color-type=0", "-define", "png:bit-depth=8", "png:-"],
+                          input=png, stdout=subprocess.PIPE, check=True).stdout
+
+
+print(f"Bitte öffnen: http://127.0.0.1:{PORT}/", flush=True)
+server = HTTPServer(("127.0.0.1", PORT), Seite)
+while info is None:
+    server.handle_request()
+
+assert len(bilder) == sum(info["teile"].values()), "Es fehlen Bilder"
+# "c" = zu Ende spielen, auch wenn das Booten fertig ist; 0 = wiederholen bis zum Signal
+desc = f"{info['px']} {info['px']} {info['fps']}\n"
+for i, teil in enumerate(TEILE):
+    desc += f"c {0 if teil == 'schleife' else 1} 0 part{i} #000000\n"
+with zipfile.ZipFile(ZIEL, "w", zipfile.ZIP_STORED) as z:   # Android verlangt unkomprimiert
+    z.writestr("desc.txt", desc)
+    for i, teil in enumerate(TEILE):
+        for n in range(info["teile"][teil]):
+            z.writestr(f"part{i}/{n:04d}.png", grau(bilder[teil, n]))
+        if teil in info["rand"]:
+            x, y, b, h = info["rand"][teil]
+            z.writestr(f"part{i}/trim.txt", f"{b}x{h}+{x}+{y}\n" * info["teile"][teil])
+print(f"{ZIEL}: {len(bilder)} Bilder, {ZIEL.stat().st_size // 1024} KB")
