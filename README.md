@@ -249,7 +249,7 @@ sonst gilt die EXIF-Drehung.
 
 - Einen Lichtsensor hat der Rahmen nicht. Die Nixplay-App kennt zwar einen (`AmbientLightSensor`), braucht dafür aber
   `libals_jni.so`, und die fehlt auf diesem Modell (W13B)
-- Die Helligkeit wechselt in der Dämmerung gleitend zwischen „tags“ und „abends“, gerechnet für die Mitte Deutschlands
+- Die Helligkeit wechselt in der Dämmerung gleitend zwischen „tags“ und „abends“, gerechnet für Hamburg
 - Unter 4 % (10 von 255) lässt Android die Beleuchtung nicht. 1 bis 3 % und ganz aus stellt die Hilfs-App ein.
   Fehlt sie, dunkelt die App bei 1 bis 3 % das Bild ab
 - „Aus ohne Bewegung“: Bewegung oder eine Taste weckt. Hat der Bewegungsmelder seit dem Start noch nie etwas gemeldet,

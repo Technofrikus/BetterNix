@@ -48,13 +48,15 @@ final class Menu extends LinearLayout {
         }
     }
 
-    private static final int VISIBLE_ROWS = 12;
+    /** So viele Zeilen passen im Querformat mit Überschrift und Fußzeile auf den Bildschirm. */
+    private static final int VISIBLE_ROWS = 14;
     private static final int REFRESH_MS = 1000;
 
     private final TextView title;
     private final TextView[] views = new TextView[VISIBLE_ROWS];
     private final TextView footer;
     private final Runnable tick = this::refresh;
+    private String heading;
     private List<Row> rows;
     private Supplier<String> info;
     private Runnable back;
@@ -69,6 +71,7 @@ final class Menu extends LinearLayout {
         addView(title);
         for (int i = 0; i < VISIBLE_ROWS; i++) {
             views[i] = text(28);
+            views[i].setPadding(24, 7, 24, 7);
             views[i].setSingleLine();
             addView(views[i], new LayoutParams(860, LayoutParams.WRAP_CONTENT));
         }
@@ -92,8 +95,8 @@ final class Menu extends LinearLayout {
     }
 
     /** back: was die Zurück-Taste tut. */
-    void open(String heading, List<Row> newRows, Supplier<String> newInfo, Runnable newBack) {
-        title.setText(heading);
+    void open(String newHeading, List<Row> newRows, Supplier<String> newInfo, Runnable newBack) {
+        heading = newHeading;
         rows = newRows;
         info = newInfo;
         back = newBack;
@@ -151,6 +154,9 @@ final class Menu extends LinearLayout {
 
     private void refresh() {
         removeCallbacks(tick);
+        // Passt nicht alles auf den Bildschirm, zeigt die Überschrift, dass es weitergeht
+        title.setText(rows.size() > VISIBLE_ROWS
+                ? heading + "   (" + (selected + 1) + " von " + rows.size() + ")" : heading);
         int first = Math.max(0, Math.min(selected - VISIBLE_ROWS / 2, rows.size() - VISIBLE_ROWS));
         for (int i = 0; i < VISIBLE_ROWS; i++) {
             int at = first + i;

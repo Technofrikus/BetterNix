@@ -146,8 +146,8 @@ public class LogicTest {
         }
 
         // 21.6.2026 und 21.12.2026, Sonnenhöchststand bei 10° Ost um etwa 11:20 UTC
-        check(Math.abs(Daylight.sunElevation(1782040920000L) - 62.4) < 0.3, "Sommer");
-        check(Math.abs(Daylight.sunElevation(1797851880000L) - 15.6) < 0.3, "Winter");
+        check(Math.abs(Daylight.sunElevation(1782040920000L) - 59.9) < 0.3, "Sommer");
+        check(Math.abs(Daylight.sunElevation(1797851880000L) - 13.0) < 0.3, "Winter");
         check(Daylight.brightness(1797807600000L, 0.1f, 0.5f) == 0.1f, "Nacht");
         check(Daylight.brightness(1782040920000L, 0.1f, 0.5f) == 0.5f, "Tag");
         check(Daylight.isBetween(23, 23, 6) && Daylight.isBetween(5, 23, 6) && !Daylight.isBetween(6, 23, 6)

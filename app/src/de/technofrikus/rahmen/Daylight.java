@@ -2,9 +2,9 @@ package de.technofrikus.rahmen;
 
 /** Sonnenstand und Nachtzeiten. Ohne Android-Klassen, Tests in app/test. */
 final class Daylight {
-    /** Mitte Deutschlands, genau genug für die Helligkeit. */
-    private static final double LATITUDE = 51;
-    private static final double LONGITUDE = 10;
+    /** Hamburg, genau genug für die Helligkeit. */
+    private static final double LATITUDE = 53.55;
+    private static final double LONGITUDE = 10.0;
 
     private Daylight() {}
 
