@@ -8,9 +8,11 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.function.Predicate;
+import java.util.TreeMap;
+import java.util.function.ToIntFunction;
 
 /**
  * Der Kartenstapel der Diashow. Jedes Foto kommt pro Durchlauf einmal, bevorzugte dreimal.
@@ -181,30 +183,36 @@ final class Deck<T> {
     }
 
     /**
-     * Die nächsten Fotos als mögliche Partner, ohne die der aktuellen und der vorigen Seite. Am Ende des Stapels
-     * helfen schon gezeigte aus, damit kein Hochkantfoto allein bleibt.
-     * Bis zur Hälfte sind Fotos, die preferred erfüllen: Sie stehen vorn und kommen aus dem ganzen restlichen Stapel.
+     * Kommende Fotos als mögliche Partner, ohne die der aktuellen und der vorigen Seite. distance liefert den Abstand
+     * zum aktuellen Foto, negativ: kommt nicht in Frage. Die nächstgelegenen stehen vorn, bei gleichem Abstand gilt
+     * die Reihenfolge des Stapels.
      */
-    List<T> upcoming(int count, Predicate<T> preferred) {
+    List<T> upcoming(int count, ToIntFunction<T> distance) {
+        return nearest(Math.min(index + span, cards.size()), cards.size(), count, distance);
+    }
+
+    /** Wie upcoming, aber in diesem Durchlauf schon gezeigte Fotos, die nicht noch einmal kommen. */
+    List<T> past(int count, ToIntFunction<T> distance) {
+        List<T> past = nearest(0, Math.max(0, index), cards.size(), distance);
+        past.removeAll(new HashSet<>(cards.subList(Math.min(index + span, cards.size()), cards.size())));
+        return new ArrayList<>(past.subList(0, Math.min(count, past.size())));
+    }
+
+    private List<T> nearest(int from, int to, int count, ToIntFunction<T> distance) {
         Set<T> seen = new HashSet<>(shown());
         seen.addAll(cards.subList(Math.max(0, index - (earlier.isEmpty() ? 0 : earlier.peek())), Math.max(0, index)));
-        List<T> next = new ArrayList<>();
-        for (int i = index + span; i < cards.size() && next.size() < count / 2; i++) {
-            if (preferred.test(cards.get(i)) && seen.add(cards.get(i))) {
-                next.add(cards.get(i));
+        Map<Integer, List<T>> found = new TreeMap<>();
+        for (T card : cards.subList(from, to)) {
+            int away = distance.applyAsInt(card);
+            if (away >= 0 && seen.add(card)) {
+                found.computeIfAbsent(away, key -> new ArrayList<>()).add(card);
             }
         }
-        for (int i = index + span; i < cards.size() && next.size() < count; i++) {
-            if (seen.add(cards.get(i))) {
-                next.add(cards.get(i));
-            }
+        List<T> nearest = new ArrayList<>();
+        for (List<T> equal : found.values()) {
+            nearest.addAll(equal.subList(0, Math.min(equal.size(), count - nearest.size())));
         }
-        for (int i = 0; i < index && next.size() < count; i++) {
-            if (seen.add(cards.get(i))) {
-                next.add(cards.get(i));
-            }
-        }
-        return next;
+        return nearest;
     }
 
     /** Zeigt partners zusammen mit dem aktuellen Foto: Sie rücken nach vorn und kommen nicht noch einmal. */

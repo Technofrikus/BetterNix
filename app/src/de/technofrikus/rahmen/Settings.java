@@ -27,6 +27,8 @@ final class Settings {
         NIGHT_TO("nachtruhe_bis", "Nachtruhe bis", 4, times(null, NIGHT_TO_FIRST, 13)),
         ORDER("order", "Reihenfolge", 0, "Zufall", "nach Datum"),
         LAYOUT("layout", "Darstellung", 0, "mehrere Fotos", "einzeln, Vollbild", "einzeln, ganzes Foto"),
+        DAYS("tagesabstand", "Zusammen zeigen", 0, "selber Tag", "± 1 Tag", "± 2 Tage", "± 3 Tage", "± 5 Tage",
+                "± 7 Tage", "± 14 Tage", "± 30 Tage", "± 90 Tage", "± 1 Jahr", "Datum egal"),
         TURN("lage", "Ausrichtung", 0, "automatisch", "quer", "hochkant", "hochkant, andersherum"),
         CLOCK("clock", "Uhrzeit", 0, "Aus", "An"),
         ADB("adb", "WLAN-ADB (bis Neustart)", 0, "Aus", "An");
@@ -48,6 +50,7 @@ final class Settings {
     /** Bis Version 0.6: 5, 10, 20, 30, 60 und 300 Sekunden. */
     private static final int[] OLD_INTERVALS = {0, 0, 1, 1, 2, 3};
     private static final int[] BRIGHTNESS_PERCENT = {1, 2, 3, 5, 10, 20, 35, 50, 75, 100};
+    private static final int[] DAYS_APART = {0, 1, 2, 3, 5, 7, 14, 30, 90, 365, Days.ANY};
     private static final int[] IDLE_MIN = {0, 5, 15, 30, 60};
     /** Bis Version 0.5 gab es feste Paare zur Auswahl. */
     private static final int[][] OLD_NIGHTS = {null, {21, 6}, {22, 6}, {22, 7}, {23, 6}, {23, 7}, {24, 7}};
@@ -142,6 +145,11 @@ final class Settings {
     float brightness(long now) {
         return Daylight.brightness(now, BRIGHTNESS_PERCENT[get(Key.EVENING)] / 100f,
                 BRIGHTNESS_PERCENT[get(Key.BRIGHTNESS)] / 100f);
+    }
+
+    /** So viele Tage dürfen Fotos einer Collage vom ersten entfernt sein, oder Days.ANY. */
+    int daysApart() {
+        return DAYS_APART[get(Key.DAYS)];
     }
 
     /** 0: nie. */

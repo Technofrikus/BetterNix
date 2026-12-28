@@ -50,33 +50,48 @@ final class Collage {
 
     /**
      * Zeigt first, wenn es passt zusammen mit Fotos aus others. Null, wenn first nicht lesbar ist.
+     * Ließe first allein einen Rand, helfen auch Fotos aus past aus.
      * Mit exact kommen genau die Fotos aus others dazu (Zurückblättern).
      * Lässt sich nichts zuschneiden, ohne Gesichter zu verlieren, kommt first ganz vor unscharfem Hintergrund.
      */
-    Result create(File first, List<File> others, boolean exact, int mode, int width, int height) {
+    Result create(File first, List<File> others, List<File> past, boolean exact, int mode, int width, int height) {
         double aspect = Photo.aspect(first);
         if (aspect <= 0) {
             return null;
         }
         if (mode != WHOLE && faces.available()) {
-            List<File> partners = new ArrayList<>();
-            List<Double> aspects = new ArrayList<>();
-            for (File file : mode == SEVERAL ? others : new ArrayList<File>()) {
-                double a = file.equals(first) || partners.contains(file) ? 0 : Photo.aspect(file);
-                if (a > 0) {
-                    partners.add(file);
-                    aspects.add(a);
-                }
+            Result result = fill(first, aspect, mode == SEVERAL ? others : new ArrayList<>(), exact, width, height);
+            if (result == null && mode == SEVERAL && !past.isEmpty()) {
+                List<File> all = new ArrayList<>(past);
+                all.addAll(others);
+                result = fill(first, aspect, all, false, width, height);
             }
-            for (int count : exact ? Collections.singletonList(partners.size() + 1) : counts(partners.size() + 1)) {
-                Result result = compose(first, aspect, partners, aspects, count, width, height);
-                if (result != null) {
-                    return result;
-                }
+            if (result != null) {
+                return result;
             }
         }
         Bitmap whole = Photo.load(first, width, height);
         return whole == null ? null : new Result(whole, Collections.singletonList(first), Collections.singletonList(""));
+    }
+
+    /** Füllt den Bildschirm mit first allein oder zusammen mit anderen, null wenn das nicht geht. */
+    private Result fill(File first, double aspect, List<File> others, boolean exact, int width, int height) {
+        List<File> partners = new ArrayList<>();
+        List<Double> aspects = new ArrayList<>();
+        for (File file : others) {
+            double a = file.equals(first) || partners.contains(file) ? 0 : Photo.aspect(file);
+            if (a > 0) {
+                partners.add(file);
+                aspects.add(a);
+            }
+        }
+        for (int count : exact ? Collections.singletonList(partners.size() + 1) : counts(partners.size() + 1)) {
+            Result result = compose(first, aspect, partners, aspects, count, width, height);
+            if (result != null) {
+                return result;
+            }
+        }
+        return null;
     }
 
     /** Sucht Gesichter vorab, damit das nächste Bild schneller kommt. */

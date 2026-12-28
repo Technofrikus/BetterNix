@@ -44,7 +44,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
-import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 
 /** Startbildschirm: Diashow, Tasten und Menüs. */
@@ -56,8 +56,6 @@ public class MainActivity extends Activity {
     private static final long OVERDUE_MS = 3000;
     /** Danach ist auch eine gleitende Helligkeitsänderung von Android zu Ende. */
     private static final long FADED_MS = 3000;
-    /** Wie oft eine Collage Fotos vom selben Tag bevorzugt. */
-    private static final int SAME_DAY_PERCENT = 67;
     /** Kachel „Album hinzufügen“ in der Albumauswahl. */
     private static final String ADD = "neu";
     private static final int QR_CELL = 16;
@@ -530,7 +528,7 @@ public class MainActivity extends Activity {
                 deck.jumpTo(current);
             }
         }
-        if (key == Settings.Key.LAYOUT) {
+        if (key == Settings.Key.LAYOUT || key == Settings.Key.DAYS) {
             deck.separate();
             show(0);
         }
@@ -929,8 +927,8 @@ public class MainActivity extends Activity {
         }
         int mode = settings.get(Settings.Key.LAYOUT);
         boolean exact = deck.isArranged();
-        List<File> others = exact ? deck.shown().subList(1, deck.shown().size()) : deck.upcoming(Collage.LOOKAHEAD,
-                random.nextInt(100) < SAME_DAY_PERCENT ? sameDay(file) : photo -> false);
+        List<File> others = exact ? deck.shown().subList(1, deck.shown().size()) : deck.upcoming(Collage.LOOKAHEAD, near(file));
+        List<File> past = exact ? new ArrayList<>() : deck.past(Collage.LOOKAHEAD, near(file));
         int id = ++request;
         int width = screen.x;
         int height = screen.y;
@@ -938,7 +936,7 @@ public class MainActivity extends Activity {
             if (id != request) {
                 return; // schon weitergeblättert
             }
-            Collage.Result result = collage.create(file, others, exact, mode, width, height);
+            Collage.Result result = collage.create(file, others, past, exact, mode, width, height);
             ui.post(() -> {
                 if (id != request) {
                     return;
@@ -963,18 +961,20 @@ public class MainActivity extends Activity {
                 shownAt = SystemClock.elapsedRealtime();
                 schedule();
                 if (mode != Collage.WHOLE) {
-                    List<File> next = deck.upcoming(1, photo -> false);
+                    List<File> next = deck.upcoming(1, photo -> 0);
                     if (!next.isEmpty()) {
-                        prepareNext(deck.upcoming(Collage.LOOKAHEAD, sameDay(next.get(0))), 0, id);
+                        prepareNext(deck.upcoming(Collage.LOOKAHEAD, near(next.get(0))), 0, id);
                     }
                 }
             });
         });
     }
 
-    private static Predicate<File> sameDay(File photo) {
-        String day = Library.day(photo);
-        return other -> !day.isEmpty() && day.equals(Library.day(other));
+    /** Abstand in Tagen zu photo, negativ: zu weit weg für eine gemeinsame Collage. */
+    private ToIntFunction<File> near(File photo) {
+        int day = Days.number(photo.getName());
+        int allowed = settings.daysApart();
+        return other -> other.equals(photo) ? 0 : Days.distance(day, Days.number(other.getName()), allowed);
     }
 
     /** Ein Foto nach dem anderen, damit die Übersicht dazwischen ihre Bilder laden kann. */

@@ -209,15 +209,6 @@ final class Library {
         }
     }
 
-    /**
-     * Aufnahmetag eines iCloud- oder Nixplay-Fotos, sonst leer. In Weltzeit, bei uns beginnt der Tag also um 1 oder 2 Uhr:
-     * Fotos kurz nach Mitternacht zählen noch zum Abend davor.
-     */
-    static String day(File photo) {
-        String name = photo.getName();
-        return DATED.matcher(name).matches() ? name.substring(0, 8) : "";
-    }
-
     /** Zum Beispiel "24.12.2026   |   Familie, Weihnachten". */
     String describe(File photo) {
         Calendar taken = taken(photo);

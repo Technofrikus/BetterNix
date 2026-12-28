@@ -41,9 +41,10 @@ public class LogicTest {
         while (!d.atEnd()) {
             int first = d.move(1);
             check(!d.isArranged(), "neue Seite ist offen");
-            List<Integer> next = d.upcoming(12, x -> false);
+            List<Integer> next = d.upcoming(12, x -> 0);
             int left = 60 - new HashSet<>(all).size() - 1;
-            check(next.size() == 12 && (left < 12 || Collections.disjoint(all, next)), "Partner");
+            check(next.size() == Math.min(12, left) && Collections.disjoint(all, next), "Partner");
+            check(all.containsAll(d.past(60, x -> 0)), "past nur Gezeigtes");
             Collections.shuffle(next, random);
             d.group(new ArrayList<>(next.subList(0, Math.min(next.size(), random.nextInt(4)))));
             check(d.shown().get(0) == first && d.isArranged(), "Seite steht fest");
@@ -55,10 +56,10 @@ public class LogicTest {
             check(d.move(-1).equals(pages.get(i).get(0)) && d.shown().equals(pages.get(i)), "zurück");
         }
         d.move(1);
-        d.group(d.upcoming(2, x -> false));
+        d.group(d.upcoming(2, x -> 0));
         List<Integer> page = d.shown();
         d.merge(range(0, 61));
-        check(d.shown().equals(page) && d.upcoming(1, x -> false).get(0) == 60, "Neues nach der Seite");
+        check(d.shown().equals(page) && d.upcoming(1, x -> 0).get(0) == 60, "Neues nach der Seite");
         d.remove(page.get(0));
         check(d.shown().equals(page.subList(1, 3)), "erstes Foto der Seite entfernt");
         d.remove(page.get(1));
@@ -67,28 +68,50 @@ public class LogicTest {
         d.jumpTo(page.get(0) == 5 ? 6 : 5);
         check(d.shown().size() == 1 && d.isArranged(), "ausgewähltes Foto allein");
 
-        // Gleicher Tag: nur kommende Fotos, vorn und höchstens die Hälfte, und nach der Collage weg aus dem Stapel
+        // Nur Fotos im erlaubten Abstand, die nächstgelegenen zuerst, nach der Collage weg aus dem Stapel
         d.setSorted(range(0, 100));
         d.move(1);
-        check(d.upcoming(12, x -> x % 20 == 0).equals(Arrays.asList(20, 40, 60, 80, 1, 2, 3, 4, 5, 6, 7, 8)), "gleicher Tag");
-        check(d.upcoming(4, x -> x > 50).equals(Arrays.asList(51, 52, 1, 2)), "höchstens die Hälfte");
+        check(d.upcoming(12, x -> x % 20 == 0 ? 0 : -1).equals(Arrays.asList(20, 40, 60, 80)), "nur passende");
+        check(d.upcoming(3, x -> x < 50 ? -1 : 100 - x).equals(Arrays.asList(99, 98, 97)), "die nächsten zuerst");
+        check(d.upcoming(12, x -> -1).isEmpty() && d.past(12, x -> 0).isEmpty(), "keine Partner");
         d.group(Arrays.asList(40, 80));
         check(d.shown().equals(Arrays.asList(0, 40, 80)) && d.cards().size() == 100 && d.move(1) == 1, "vorgezogen");
-        check(d.upcoming(4, x -> x % 20 == 0).equals(Arrays.asList(20, 60, 2, 3)), "Gezeigtes nicht noch einmal");
+        check(d.upcoming(4, x -> x % 20 == 0 ? 0 : -1).equals(Arrays.asList(20, 60)), "Gezeigtes nicht noch einmal");
+        check(d.past(4, x -> 0).isEmpty(), "vorige Seite hilft nicht aus");
+        d.group(Collections.emptyList());
+        d.move(1);
+        check(d.past(4, x -> x).equals(Arrays.asList(0, 40, 80)), "Gezeigtes hilft aus");
+        d.group(Arrays.asList(40));
+        check(d.shown().equals(Arrays.asList(2, 40)) && d.move(1) == 3, "ausgeholfen");
 
         // Bevorzugte Fotos kommen mehrfach, aber nie auf einer Seite oder zwei Seiten hintereinander
         d.setShuffled(range(0, 60), new HashSet<>(range(0, 10)));
         List<Integer> before = new ArrayList<>();
         while (!d.atEnd()) {
             d.move(1);
-            d.group(d.upcoming(2, x -> false));
+            d.group(d.upcoming(2, x -> 0));
             check(new HashSet<>(d.shown()).size() == d.shown().size(), "doppelt auf einer Seite");
             check(d.atEnd() || Collections.disjoint(before, d.shown()), "auf zwei Seiten hintereinander");
             before = d.shown();
         }
     }
 
+    static void days() {
+        java.time.LocalDate start = java.time.LocalDate.of(1999, 12, 1);
+        int first = Days.number("19991201-120000_0123456789abcdef.jpg");
+        for (int i = 0; i < 12000; i++) {
+            String date = start.plusDays(i).toString().replace("-", "");
+            check(Days.number(date + "-235959_0123456789abcdef_r90.jpg") == first + i, "Tag " + date);
+        }
+        check(Days.number("IMG_1234.jpg") == Days.UNKNOWN, "ohne Datum");
+        check(Days.distance(10, 10, 0) == 0 && Days.distance(10, 11, 0) == -1, "selber Tag");
+        check(Days.distance(10, 7, 3) == 3 && Days.distance(10, 13, 3) == 3 && Days.distance(10, 14, 3) == -1, "± 3");
+        check(Days.distance(Days.UNKNOWN, Days.UNKNOWN, 365) == -1, "unbekannt");
+        check(Days.distance(Days.UNKNOWN, 5, Days.ANY) == 0, "egal");
+    }
+
     public static void main(String[] args) throws Exception {
+        days();
         for (int seed = 0; seed < 300; seed++) {
             Deck<Integer> d = new Deck<>(new Random(seed));
             check(d.move(1) == null && d.current() == null && d.atEnd(), "leer");

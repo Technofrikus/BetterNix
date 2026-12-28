@@ -155,11 +155,13 @@ Der Bildschirm wird ohne Rand gefüllt: mit einem Querformat oder mit zwei bis v
 durch 6 Pixel breite schwarze Striche. Umschalten im Zahnrad-Menü unter „Darstellung“ (mehrere Fotos /
 einzeln, Vollbild / einzeln, ganzes Foto).
 
-- **Auswahl:** Zum nächsten Foto kommen passende aus den 12 folgenden. Kein Foto verliert mehr als 23 % (allein 26 %).
-  Am Ende eines Durchlaufs helfen schon gezeigte Fotos als Partner aus. Wie oft ein, zwei, drei oder vier
+- **Zusammen zeigen** (Zahnrad-Menü): so viele Tage dürfen Fotos vom ersten Foto der Collage entfernt sein, von
+  „selber Tag“ (Standard) über „± 1 Tag“ bis „± 1 Jahr“ oder „Datum egal“. Die nächstgelegenen haben Vorrang und dürfen
+  auch von weiter hinten im Durchlauf kommen. Gibt es kein passendes, erscheint das Foto allein. Das Datum steht im
+  Dateinamen (iCloud, Nixplay), Fotos ohne Datum erscheinen allein. Der Tag wechselt um 1 oder 2 Uhr (Weltzeit)
+- **Auswahl:** aus höchstens 12 Fotos in diesem Abstand. Kein Foto verliert mehr als 23 % (allein 26 %). Hätte ein Foto
+  allein einen Rand, helfen auch schon gezeigte aus demselben Zeitraum aus. Wie oft ein, zwei, drei oder vier
   Fotos angestrebt werden, steht in `Collage.SHARE`
-- **Selber Tag:** In zwei von drei Fällen haben Fotos vom selben Tag Vorrang, sie dürfen auch von weiter hinten kommen
-  (`MainActivity.SAME_DAY_PERCENT`). Nur bei iCloud-Fotos, dort steht das Datum im Dateinamen
 - **Gesichter:** Der Ausschnitt richtet sich nach ihnen. Passt ein erkanntes Gesicht nicht ganz hinein, kommt eine andere
   Kombination dran, zur Not das ganze Foto vor unscharfem Hintergrund
 - **Zurück** zeigt dieselbe Collage noch einmal. In der Bildübersicht ausgewählte Fotos erscheinen allein
