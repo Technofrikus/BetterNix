@@ -41,7 +41,6 @@ final class Library {
     private static final int OFF = 1;
     static final int SEASON = 2;
     private static final String[] MODES = {"an", "aus", "Saison"};
-    private static final long NEW_MS = 14 * 86_400_000L;
     private static final Pattern IMAGE = Pattern.compile("(?i).+\\.(jpe?g|png|webp|gif|bmp)");
     private static final Pattern DATED = Pattern.compile("(\\d{8}-\\d{6})_[0-9a-f]{16}(_r\\d+)?\\.jpg");
 
@@ -59,7 +58,6 @@ final class Library {
     private final File base;
     private final SharedPreferences prefs;
     private final Map<String, Album> albums = new LinkedHashMap<>();
-    private final Map<String, Long> added = new HashMap<>();
     private Set<String> favorites;
     private Set<String> hidden;
 
@@ -74,11 +72,10 @@ final class Library {
     /** Liest die Ordner neu ein. */
     void reload() {
         albums.clear();
-        added.clear();
         File[] dirs = new File(base, "alben").listFiles(File::isDirectory);
         List<Album> found = new ArrayList<>();
         for (File dir : dirs == null ? new File[0] : dirs) {
-            Album album = new Album(dir.getName(), readIndex(dir));
+            Album album = new Album(dir.getName(), readTitle(dir));
             addImages(album, dir);
             found.add(album);
         }
@@ -100,18 +97,12 @@ final class Library {
         }
     }
 
-    /** Vom Abgleich geschrieben: Titel, danach je Zeile Dateiname, Tabulator, Datum des Hinzufügens. */
-    private String readIndex(File dir) {
+    /** Vom Abgleich geschrieben, die erste Zeile ist der Titel. */
+    private static String readTitle(File dir) {
         String title = null;
         try (BufferedReader in = new BufferedReader(new FileReader(new File(dir, Sync.INDEX)))) {
             title = in.readLine();
-            for (String line; (line = in.readLine()) != null; ) {
-                int tab = line.indexOf('\t');
-                if (tab > 0) {
-                    added.merge(line.substring(0, tab), Long.parseLong(line.substring(tab + 1)), Math::max);
-                }
-            }
-        } catch (IOException | NumberFormatException e) {
+        } catch (IOException e) {
             // Noch nicht abgeglichen, die Fotos lassen sich trotzdem zeigen
         }
         return title == null || title.isEmpty() ? "Album" : title;
@@ -166,31 +157,36 @@ final class Library {
         return photos;
     }
 
-    Set<File> recentlyAdded(List<File> photos) {
-        long since = System.currentTimeMillis() - NEW_MS;
-        Set<File> fresh = new HashSet<>();
-        for (File photo : photos) {
-            Long time = added.get(photo.getName());
-            if (time != null && time > since) {
-                fresh.add(photo);
-            }
-        }
-        return fresh;
-    }
-
     /** Fotos vom heutigen Datum aus früheren Jahren. */
     List<File> onThisDay(List<File> photos) {
-        Calendar today = Calendar.getInstance();
         List<File> found = new ArrayList<>();
         for (File photo : photos) {
-            Calendar taken = taken(photo);
-            if (taken != null && taken.get(Calendar.MONTH) == today.get(Calendar.MONTH)
-                    && taken.get(Calendar.DAY_OF_MONTH) == today.get(Calendar.DAY_OF_MONTH)
-                    && taken.get(Calendar.YEAR) < today.get(Calendar.YEAR)) {
+            if (yearsAgo(photo) > 0) {
                 found.add(photo);
             }
         }
         return found;
+    }
+
+    /** Vor wie vielen Jahren das Foto am heutigen Datum entstand, 0 ist heute, -1 an einem anderen Datum. */
+    static int yearsAgo(File photo) {
+        Calendar today = Calendar.getInstance();
+        Calendar taken = taken(photo);
+        if (taken == null || taken.get(Calendar.MONTH) != today.get(Calendar.MONTH)
+                || taken.get(Calendar.DAY_OF_MONTH) != today.get(Calendar.DAY_OF_MONTH)) {
+            return -1;
+        }
+        return Math.max(-1, today.get(Calendar.YEAR) - taken.get(Calendar.YEAR));
+    }
+
+    /** Nur für Fotos mit bekanntem Datum. */
+    static String dayOfMonth(File photo) {
+        return String.valueOf(taken(photo).get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** Nur für Fotos mit bekanntem Datum. */
+    static String year(File photo) {
+        return String.valueOf(taken(photo).get(Calendar.YEAR));
     }
 
     private static Calendar taken(File photo) {

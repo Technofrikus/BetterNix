@@ -134,6 +134,7 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `Overview.java` | Raster mit 5×3 Kacheln, für Bilder und Alben |
 | `Library.java` | Bestand: Alben, Favoriten, Ausgeblendete, An/Aus/Saison |
 | `Deck.java` | Reihenfolge der Diashow |
+| `Seen.java` | Merkt sich über Neustarts hinweg, welche Fotos schon zu sehen waren |
 | `Thumbs.java` | Gespeicherte Vorschaubilder |
 | `Power.java` | Wann der Bildschirm dunkel ist |
 | `MotionSensor.java` | Bewegungsmelder |
@@ -145,6 +146,7 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `AlbumServer.java`, `Qr.java` | Seite zum Hinzufügen eines Albums und ihr QR-Code |
 | `Photo.java` | Laden, Drehen und Einpassen der Bilder |
 | `Collage.java` | Stellt ein bis vier Fotos zu einem Bild zusammen |
+| `DayMark.java` | Kalenderblatt auf Fotos vom heutigen Datum |
 | `Layout.java` | Rechnet Spalten und Ausschnitte aus, ohne Android |
 | `Faces.java` | Gesichtserkennung mit YuNet und Speicher für die Ergebnisse |
 | `Sync.java` | Abgleich der iCloud-Alben: Zeitplan, Laden, Löschen |
@@ -241,8 +243,12 @@ sonst gilt die EXIF-Drehung.
 - Bildwechsel von 10 Sekunden bis 1 Tag. Bei „1 Tag“ kommt das neue Bild morgens um 4 Uhr. Die Zeit läuft weiter,
   während der Bildschirm dunkel ist
 - Jeden Morgen um 4 Uhr geht es zurück auf „Eingeschaltete Alben“, nach einem Neustart ebenso
-- Pro Durchlauf kommt jedes Bild einmal, in den ersten 14 Tagen nach dem Hinzufügen dreimal (nur solange weniger als
-  die Hälfte aller Bilder neu ist). Fotos vom selben Tag früherer Jahre werden zusätzlich eingestreut
+- Pro Durchlauf kommt jedes Bild einmal, erst danach wird neu gemischt. Der Rahmen merkt sich die gezeigten Bilder auch
+  über einen Neustart (`gezeigt.txt` im App-Speicher), nach dem Einschalten geht es mit dem nächsten weiter. Bilder aus
+  einem einzeln abgespielten Album zählen mit
+- Neue Bilder kommen als Nächstes, bei mehr als 20 auf einmal werden sie untergemischt. Fotos vom selben Tag früherer
+  Jahre werden vorgezogen, aber nur, wenn sie im Durchlauf noch nicht dran waren
+- Fotos vom heutigen Datum tragen unten links ein kleines Kalenderblatt mit Jahreszahl, von heute mit „heute“
 - Favoriten und Ausblenden gelten nur auf dem Rahmen und gehen bei einer Deinstallation verloren. Bearbeitet man
   ein Foto in iCloud, gilt es als neues Bild. Ausgeblendete Bilder haben eine eigene Kachel in der Albumauswahl
 

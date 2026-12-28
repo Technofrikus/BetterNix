@@ -71,6 +71,9 @@ final class Collage {
             }
         }
         Bitmap whole = Photo.load(first, width, height);
+        if (whole != null) {
+            DayMark.draw(new Canvas(whole), first, 0, height);
+        }
         return whole == null ? null : new Result(whole, Collections.singletonList(first), Collections.singletonList(""));
     }
 
@@ -240,6 +243,7 @@ final class Collage {
             canvas.drawBitmap(photo, crop, new Rect(c.left, c.top, c.right, c.bottom), paint);
             photo.recycle();
         }
+        DayMark.draw(canvas, files, cells, height);
         return out;
     }
 }

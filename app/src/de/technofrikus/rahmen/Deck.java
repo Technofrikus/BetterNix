@@ -15,22 +15,21 @@ import java.util.TreeMap;
 import java.util.function.ToIntFunction;
 
 /**
- * Der Kartenstapel der Diashow. Jedes Foto kommt pro Durchlauf einmal, bevorzugte dreimal.
+ * Der Kartenstapel der Diashow. Jedes Foto kommt pro Durchlauf einmal. Vor index liegen die schon gezeigten.
  * Mehrere Karten können zusammen eine Seite bilden, sie liegen dann ab index hintereinander.
  * Ohne Android-Klassen, Tests in app/test.
  */
 final class Deck<T> {
-    private static final int COPIES = 3;
     /** Bis zu so vielen neuen Fotos kommen sofort dran, mehr werden untergemischt. */
     private static final int SHOW_NEXT = 20;
-    /** „An diesem Tag“ verteilt sich auf so viele der nächsten Bilder. */
-    private static final int SOON = 90;
 
     private final Random random;
     private final List<T> cards = new ArrayList<>();
-    private int index = -1;
-    /** Karten auf der aktuellen Seite. */
-    private int span = 1;
+    private int index;
+    /** Karten auf der aktuellen Seite. 0: Es gibt gerade keine, die nächste beginnt bei index. */
+    private int span;
+    /** Feste Reihenfolge statt gemischt. */
+    private boolean sorted;
     /** Die aktuelle Seite steht fest und soll nicht neu zusammengestellt werden. */
     private boolean arranged;
     /** Größen der vorigen Seiten, die letzte zuerst. */
@@ -40,112 +39,90 @@ final class Deck<T> {
         this.random = random;
     }
 
-    /** Feste Reihenfolge ohne Wiederholungen. */
-    void setSorted(List<T> photos) {
-        cards.clear();
-        cards.addAll(photos);
-        restart();
+    /** Beginnt mit rest in fester Reihenfolge. done war in diesem Durchlauf schon zu sehen. */
+    void setSorted(List<T> done, List<T> rest) {
+        restart(done, rest);
+        sorted = true;
     }
 
-    /** Mischt neu. fresh kommt dreimal, gleichmäßig verteilt, solange es weniger als die Hälfte ist. */
-    void setShuffled(Collection<T> photos, Set<T> fresh) {
+    /** Beginnt mit rest in zufälliger Reihenfolge, die Fotos aus first zuerst. */
+    void setShuffled(List<T> done, List<T> rest, Collection<T> first) {
         List<T> last = shown();
-        List<T> shuffled = new ArrayList<>(photos);
+        List<T> shuffled = new ArrayList<>(rest);
         Collections.shuffle(shuffled, random);
-        int preferred = 0;
-        for (T photo : shuffled) {
-            preferred += fresh.contains(photo) ? 1 : 0;
-        }
-        cards.clear();
-        restart();
-        if (preferred * 2 >= shuffled.size()) {
-            cards.addAll(shuffled);
-        } else {
-            for (int part = 0; part < COPIES; part++) {
-                List<T> third = new ArrayList<>();
-                for (int i = 0; i < shuffled.size(); i++) {
-                    if (i % COPIES == part || fresh.contains(shuffled.get(i))) {
-                        third.add(shuffled.get(i));
-                    }
-                }
-                Collections.shuffle(third, random);
-                cards.addAll(third);
-            }
-        }
+        restart(done, shuffled);
+        sorted = false;
+        prefer(first);
         // Nicht zweimal dasselbe direkt hintereinander, auch nicht über das Ende des Stapels hinweg
-        for (int i = 0; i < cards.size(); i++) {
-            List<T> before = i == 0 ? last : cards.subList(i - 1, i);
-            for (int j = i + 1; j < cards.size() && before.contains(cards.get(i)); j++) {
-                Collections.swap(cards, i, j);
-            }
+        for (int i = index + 1; i < cards.size() && last.contains(cards.get(index)); i++) {
+            Collections.swap(cards, index, i);
         }
     }
 
-    private void restart() {
-        index = -1;
+    private void restart(List<T> done, List<T> rest) {
+        cards.clear();
+        cards.addAll(done);
+        index = cards.size();
+        cards.addAll(rest);
+        span = 0;
+        arranged = false;
         earlier.clear();
-        separate();
     }
 
-    /** Streut Fotos zusätzlich unter die nächsten Bilder, wenn genug andere da sind. */
-    void sprinkle(Collection<T> photos) {
-        if (photos.size() * 4 > size()) {
-            return;
-        }
-        for (T photo : photos) {
-            for (int copy = 0; copy < COPIES; copy++) {
-                insertSoon(photo, SOON);
-            }
-        }
+    /** Zieht Fotos nach vorn, die in diesem Durchlauf noch nicht dran waren. */
+    void prefer(Collection<T> photos) {
+        Set<T> wanted = new HashSet<>(photos);
+        List<T> coming = cards.subList(Math.min(index + span, cards.size()), cards.size());
+        List<T> later = new ArrayList<>(coming);
+        later.removeAll(wanted);
+        List<T> soon = new ArrayList<>(coming);
+        soon.retainAll(wanted);
+        soon.addAll(later);
+        Collections.copy(coming, soon);
     }
 
-    private void insertSoon(T photo, int range) {
-        int places = Math.min(range, cards.size() - index - span) + 1;
-        for (int attempt = 0; attempt < 10; attempt++) {
-            int at = index + span + random.nextInt(places);
-            boolean doubled = at > 0 && cards.get(at - 1).equals(photo)
-                    || at < cards.size() && cards.get(at).equals(photo);
-            if (!doubled) {
-                cards.add(at, photo);
-                return;
-            }
-        }
-    }
-
-    /** Gleicht den Stapel mit dem aktuellen Bestand ab, ohne den Durchlauf neu zu beginnen. */
-    void merge(Collection<T> photos) {
+    /**
+     * Gleicht den Stapel mit dem aktuellen Bestand ab, ohne den Durchlauf neu zu beginnen. Hinzugekommene Fotos
+     * aus done gelten als schon gezeigt.
+     */
+    void merge(Collection<T> photos, Collection<T> done) {
         Set<T> added = new LinkedHashSet<>(photos);
         added.removeAll(new HashSet<>(cards));
         retain(new HashSet<>(photos));
+        List<T> old = new ArrayList<>(added);
+        old.retainAll(new HashSet<>(done));
+        cards.addAll(0, old);
+        index += old.size();
+        added.removeAll(new HashSet<>(old));
         List<T> fresh = new ArrayList<>(added);
         Collections.shuffle(fresh, random);
         if (fresh.size() <= SHOW_NEXT) {
             cards.addAll(index + span, fresh);
         } else {
             for (T photo : fresh) {
-                insertSoon(photo, Integer.MAX_VALUE);
+                int next = index + span;
+                cards.add(next + random.nextInt(cards.size() - next + 1), photo);
             }
         }
     }
 
     private void retain(Set<T> allowed) {
         List<T> kept = new ArrayList<>();
-        int position = -1;
+        int before = 0;
         int onPage = 0;
         for (int i = 0; i < cards.size(); i++) {
             if (allowed.contains(cards.get(i))) {
                 kept.add(cards.get(i));
-                if (i < index || i < index + span && onPage++ == 0) {
-                    position = kept.size() - 1;
-                }
+                before += i < index ? 1 : 0;
+                onPage += i >= index && i < index + span ? 1 : 0;
             } else if (i < index) {
                 earlier.clear();
             }
         }
         cards.clear();
         cards.addAll(kept);
-        index = position;
-        span = Math.max(1, onPage);
+        index = before;
+        span = onPage;
     }
 
     void remove(T photo) {
@@ -163,8 +140,8 @@ final class Deck<T> {
         if (cards.isEmpty()) {
             return null;
         }
-        if (step > 0) {
-            if (index >= 0) {
+        if (step > 0 || step == 0 && span == 0) {
+            if (span > 0) {
                 earlier.push(span);
             }
             index += span;
@@ -172,13 +149,13 @@ final class Deck<T> {
                 index = 0;
                 earlier.clear();
             }
-            separate();
+            span = 1;
+            arranged = false;
         } else if (step < 0) {
             arranged = !earlier.isEmpty();
             span = arranged ? earlier.pop() : 1;
-            index = Math.floorMod(Math.max(index, 0) - span, cards.size());
+            index = Math.floorMod(index - span, cards.size());
         }
-        index = Math.max(index, 0);
         return cards.get(index);
     }
 
@@ -193,14 +170,14 @@ final class Deck<T> {
 
     /** Wie upcoming, aber in diesem Durchlauf schon gezeigte Fotos, die nicht noch einmal kommen. */
     List<T> past(int count, ToIntFunction<T> distance) {
-        List<T> past = nearest(0, Math.max(0, index), cards.size(), distance);
+        List<T> past = nearest(0, index, cards.size(), distance);
         past.removeAll(new HashSet<>(cards.subList(Math.min(index + span, cards.size()), cards.size())));
         return new ArrayList<>(past.subList(0, Math.min(count, past.size())));
     }
 
     private List<T> nearest(int from, int to, int count, ToIntFunction<T> distance) {
         Set<T> seen = new HashSet<>(shown());
-        seen.addAll(cards.subList(Math.max(0, index - (earlier.isEmpty() ? 0 : earlier.peek())), Math.max(0, index)));
+        seen.addAll(cards.subList(Math.max(0, index - (earlier.isEmpty() ? 0 : earlier.peek())), index));
         Map<Integer, List<T>> found = new TreeMap<>();
         for (T card : cards.subList(from, to)) {
             int away = distance.applyAsInt(card);
@@ -217,7 +194,7 @@ final class Deck<T> {
 
     /** Zeigt partners zusammen mit dem aktuellen Foto: Sie rücken nach vorn und kommen nicht noch einmal. */
     void group(List<T> partners) {
-        if (index < 0) {
+        if (span == 0) {
             return;
         }
         span = 1;
@@ -241,7 +218,7 @@ final class Deck<T> {
 
     /** Die aktuelle Seite darf neu zusammengestellt werden. */
     void separate() {
-        span = 1;
+        span = Math.min(span, 1);
         arranged = false;
     }
 
@@ -251,21 +228,40 @@ final class Deck<T> {
 
     /** Alle Fotos der aktuellen Seite. */
     List<T> shown() {
-        return index < 0 ? new ArrayList<>() : new ArrayList<>(cards.subList(index, Math.min(index + span, cards.size())));
+        return new ArrayList<>(cards.subList(index, index + span));
     }
 
+    /** Null, wenn es gerade keine Seite gibt. */
     T current() {
-        return index < 0 || index >= cards.size() ? null : cards.get(index);
+        return span == 0 ? null : cards.get(index);
     }
 
-    /** Stellt das Foto als nächstes Bild ein und zeigt es allein. */
+    /**
+     * Stellt das Foto als aktuelles Bild ein und zeigt es allein. Gemischt geht es danach weiter wie zuvor, in fester
+     * Reihenfolge ab diesem Foto.
+     */
     void jumpTo(T photo) {
-        if (!photo.equals(current())) {
-            int at = cards.indexOf(photo);
-            if (at >= 0) {
+        int at = cards.indexOf(photo);
+        if (at >= 0 && (span != 1 || at != index)) {
+            boolean onPage = at >= index && at < index + span;
+            if (sorted && !onPage) {
                 index = at;
                 earlier.clear();
+            } else {
+                cards.remove(at);
+                if (at < index) {
+                    index--;
+                    earlier.clear();
+                } else if (onPage) {
+                    span--;
+                }
+                if (span > 0) {
+                    earlier.push(span);
+                }
+                index += span;
+                cards.add(index, photo);
             }
+            span = 1;
         }
         group(Collections.emptyList());
     }

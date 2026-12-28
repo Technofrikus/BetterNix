@@ -8,7 +8,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
 
 /** Tests für die Teile ohne Android, Start mit app/test.sh. */
 public class LogicTest {
@@ -26,16 +25,10 @@ public class LogicTest {
         return r;
     }
 
-    static void noDoubles(Deck<Integer> d, String what) {
-        for (int i = 1; i < d.cards().size(); i++) {
-            check(!d.cards().get(i).equals(d.cards().get(i - 1)), what + ": doppelt bei " + i);
-        }
-    }
-
     /** Ein Durchlauf mit zufällig großen Seiten: Jedes Foto kommt einmal, Zurückblättern zeigt dieselben Seiten. */
     static void pages(Random random) {
         Deck<Integer> d = new Deck<>(random);
-        d.setShuffled(range(0, 60), new HashSet<>());
+        d.setShuffled(new ArrayList<>(), range(0, 60), new ArrayList<>());
         List<List<Integer>> pages = new ArrayList<>();
         List<Integer> all = new ArrayList<>();
         while (!d.atEnd()) {
@@ -58,7 +51,7 @@ public class LogicTest {
         d.move(1);
         d.group(d.upcoming(2, x -> 0));
         List<Integer> page = d.shown();
-        d.merge(range(0, 61));
+        d.merge(range(0, 61), new ArrayList<>());
         check(d.shown().equals(page) && d.upcoming(1, x -> 0).get(0) == 60, "Neues nach der Seite");
         d.remove(page.get(0));
         check(d.shown().equals(page.subList(1, 3)), "erstes Foto der Seite entfernt");
@@ -69,7 +62,7 @@ public class LogicTest {
         check(d.shown().size() == 1 && d.isArranged(), "ausgewähltes Foto allein");
 
         // Nur Fotos im erlaubten Abstand, die nächstgelegenen zuerst, nach der Collage weg aus dem Stapel
-        d.setSorted(range(0, 100));
+        d.setSorted(new ArrayList<>(), range(0, 100));
         d.move(1);
         check(d.upcoming(12, x -> x % 20 == 0 ? 0 : -1).equals(Arrays.asList(20, 40, 60, 80)), "nur passende");
         check(d.upcoming(3, x -> x < 50 ? -1 : 100 - x).equals(Arrays.asList(99, 98, 97)), "die nächsten zuerst");
@@ -84,16 +77,66 @@ public class LogicTest {
         d.group(Arrays.asList(40));
         check(d.shown().equals(Arrays.asList(2, 40)) && d.move(1) == 3, "ausgeholfen");
 
-        // Bevorzugte Fotos kommen mehrfach, aber nie auf einer Seite oder zwei Seiten hintereinander
-        d.setShuffled(range(0, 60), new HashSet<>(range(0, 10)));
-        List<Integer> before = new ArrayList<>();
+    }
+
+    /** Neustart mitten im Durchlauf: Gezeigtes kommt nicht noch einmal, auch nicht nach Sprung oder Abgleich. */
+    static void resume(Random random) {
+        Deck<Integer> d = new Deck<>(random);
+        List<Integer> done = range(0, 20);
+        d.setShuffled(done, range(20, 60), Arrays.asList(3, 30, 31));
+        check(d.current() == null && d.shown().isEmpty() && d.size() == 60, "noch keine Seite");
+        List<Integer> all = new ArrayList<>(Arrays.asList(d.move(1), d.move(1)));
+        check(new HashSet<>(all).equals(new HashSet<>(Arrays.asList(30, 31))), "bevorzugte zuerst, ohne gezeigte");
+        d.group(Collections.singletonList(40));
+        all.add(40);
+        d.prefer(Arrays.asList(30, 50, 5));
+        check(d.shown().equals(Arrays.asList(all.get(1), 40)), "Vorziehen lässt die Seite stehen");
+        d.jumpTo(7); // schon gezeigt
+        check(d.shown().equals(Arrays.asList(7)), "Sprung zurück");
+        check(d.move(-1).equals(all.get(1)) && d.shown().size() == 2 && d.move(1) == 7, "zurück nach Sprung");
+        check(d.move(1) == 50, "danach geht es weiter wie zuvor");
+        all.add(50);
+        int later = d.upcoming(60, x -> 0).get(20);
+        d.jumpTo(later);
+        all.add(later);
+        List<Integer> photos = range(0, 62);
+        d.merge(photos, Arrays.asList(60));
         while (!d.atEnd()) {
-            d.move(1);
-            d.group(d.upcoming(2, x -> 0));
-            check(new HashSet<>(d.shown()).size() == d.shown().size(), "doppelt auf einer Seite");
-            check(d.atEnd() || Collections.disjoint(before, d.shown()), "auf zwei Seiten hintereinander");
-            before = d.shown();
+            all.add(d.move(1));
         }
+        check(all.size() == 41 && new HashSet<>(all).size() == 41 && !all.contains(60) && all.contains(61)
+                && Collections.disjoint(all, done), "jedes übrige genau einmal");
+
+        d.setSorted(Arrays.asList(4, 1), Arrays.asList(0, 2, 3, 5));
+        check(d.move(0) == 0 && d.move(-1) == 1 && d.move(1) == 0 && d.move(1) == 2, "sortiert fortgesetzt");
+        d.jumpTo(5);
+        check(d.current() == 5 && d.atEnd(), "Sprung sortiert");
+        d.setSorted(range(0, 3), new ArrayList<>());
+        check(d.atEnd() && d.move(0) == 0, "alles gezeigt");
+    }
+
+    static void seen() throws Exception {
+        File store = File.createTempFile("gezeigt", ".txt");
+        check(store.delete(), "Testdatei");
+        Seen s = new Seen(store, Runnable::run);
+        for (String name : new String[] {"a.jpg", "ä.jpg", "c.jpg", "a.jpg"}) {
+            s.add(name);
+        }
+        check(new Seen(store, Runnable::run).names().equals(Arrays.asList("ä.jpg", "c.jpg", "a.jpg")), "gemerkt");
+        java.nio.file.Files.write(store.toPath(), "\nabgebro".getBytes(), java.nio.file.StandardOpenOption.APPEND);
+        s = new Seen(store, Runnable::run);
+        s.add("d.jpg");
+        s = new Seen(store, Runnable::run);
+        check(s.names().contains("d.jpg"), "nach abgebrochener Zeile");
+        s.forget(Arrays.asList("a.jpg", "c.jpg", "abgebro"));
+        s.add("e.jpg");
+        check(new Seen(store, Runnable::run).names().equals(Arrays.asList("ä.jpg", "d.jpg", "e.jpg")), "vergessen");
+        for (int i = 0; i < 20; i++) {
+            s.add("e.jpg");
+        }
+        new Seen(store, Runnable::run);
+        check(java.nio.file.Files.readAllLines(store.toPath()).size() == 3, "aufgeräumt");
+        check(store.delete(), "Testdatei");
     }
 
     static void days() {
@@ -118,60 +161,51 @@ public class LogicTest {
 
     public static void main(String[] args) throws Exception {
         days();
+        seen();
         for (int seed = 0; seed < 300; seed++) {
             Deck<Integer> d = new Deck<>(new Random(seed));
             check(d.move(1) == null && d.current() == null && d.atEnd(), "leer");
-            Set<Integer> fresh = new HashSet<>(range(0, 10));
-            d.setShuffled(range(0, 100), fresh);
-            check(d.cards().size() == 120 && d.size() == 100, "Größe");
-            for (int i = 0; i < 100; i++) {
-                check(Collections.frequency(d.cards(), i) == (i < 10 ? 3 : 1), "Häufigkeit " + i);
-            }
-            noDoubles(d, "gemischt");
+            d.setShuffled(new ArrayList<>(), range(0, 100), new ArrayList<>());
+            check(d.cards().size() == 100 && d.size() == 100, "jedes einmal");
             for (int i = 0; i < 50; i++) {
                 d.move(1);
             }
-            int now = d.current();
-            List<Integer> before = new ArrayList<>(d.cards().subList(0, 50));
-            d.sprinkle(Collections.singletonList(77));
-            check(d.current() == now && d.cards().subList(0, 50).equals(before), "Streuen ändert Vergangenes");
-            check(d.cards().size() == 123, "gestreut");
-            noDoubles(d, "gestreut");
             // Foto 200 neu, 50 und alle neuen weg
             List<Integer> later = range(10, 100);
             later.remove((Integer) 50);
             later.add(200);
-            d.merge(later);
+            d.merge(later, new ArrayList<>());
             check(d.size() == 90 && !d.cards().contains(50), "Bestand nach Abgleich");
             check(d.move(1) == 200, "Neues als nächstes");
-            d.merge(range(0, 500));
+            d.merge(range(0, 500), new ArrayList<>());
             check(d.size() == 500 && d.current() != null, "viele neue");
             d.remove(d.current());
             check(d.size() == 499, "entfernt");
-            d.jumpTo(3 == d.current() ? 4 : 3);
-            check(d.current() == 3 || d.current() == 4, "Sprung");
+            check(d.current() == null && d.move(0) != null, "nach dem Entfernen geht es weiter");
+            d.jumpTo(3);
+            check(d.current() == 3 && d.size() == 499, "Sprung");
 
-            // Alles neu: keine Vervielfachung, letztes Bild kommt nicht gleich wieder
+            // Letztes Bild kommt nicht gleich wieder
             Deck<Integer> s = new Deck<>(new Random(seed));
-            s.setShuffled(range(0, 6), new HashSet<>(range(0, 6)));
-            check(s.cards().size() == 6, "klein");
+            s.setShuffled(new ArrayList<>(), range(0, 6), new ArrayList<>());
             while (!s.atEnd()) {
                 s.move(1);
             }
             int last = s.current();
-            s.setShuffled(range(0, 6), new HashSet<>());
+            s.setShuffled(new ArrayList<>(), range(0, 6), Collections.singletonList(last));
             check(s.move(1) != last, "Wiederholung am Übergang");
-            s.setSorted(range(0, 3));
+            s.setSorted(new ArrayList<>(), range(0, 3));
             check(s.move(-1) == 2 && s.move(1) == 0 && s.move(0) == 0, "Blättern");
             Deck<Integer> one = new Deck<>(new Random(seed));
-            one.merge(range(0, 1));
+            one.merge(range(0, 1), new ArrayList<>());
             check(one.move(1) == 0 && one.move(1) == 0 && one.move(-1) == 0, "einzelnes Foto");
-            one.merge(new ArrayList<>());
+            one.merge(new ArrayList<>(), new ArrayList<>());
             check(one.current() == null && one.move(1) == null, "geleert");
         }
 
         for (int seed = 0; seed < 300; seed++) {
             pages(new Random(seed));
+            resume(new Random(seed));
         }
 
         // 21.6.2026 und 21.12.2026, Sonnenhöchststand bei 10° Ost um etwa 11:20 UTC

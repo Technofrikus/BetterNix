@@ -41,8 +41,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
@@ -112,6 +115,7 @@ public class MainActivity extends Activity {
     /** Größe des Bildschirms in der aktuellen Lage. */
     private final Point screen = new Point();
     private Library library;
+    private Seen seen;
     private Thumbs thumbs;
     private Power power;
     private Backlight backlight;
@@ -177,6 +181,7 @@ public class MainActivity extends Activity {
         settings.set(Settings.Key.ADB, wifiAdb ? 1 : 0);
         tilt = new Tilt(settings.lastTurn());
         library = new Library(folder, prefs);
+        seen = new Seen(new File(getFilesDir(), "gezeigt.txt"), loader::post);
         thumbs = new Thumbs(getCacheDir());
         day = today();
 
@@ -696,7 +701,7 @@ public class MainActivity extends Activity {
     }
 
     private void openPhotoMenu() {
-        if (deck.current() == null || shownFiles.isEmpty()) {
+        if (shownFiles.isEmpty()) {
             return;
         }
         List<Menu.Row> rows = new ArrayList<>();
@@ -837,7 +842,9 @@ public class MainActivity extends Activity {
             day = now;
             if (view.equals(Library.ALL)) {
                 refreshDeck();
-                sprinkleOnThisDay();
+                if (settings.get(Settings.Key.ORDER) == 0) {
+                    deck.prefer(library.onThisDay(library.photos(view)));
+                }
             } else {
                 setView(Library.ALL);
             }
@@ -950,22 +957,44 @@ public class MainActivity extends Activity {
         rebuild();
     }
 
-    /** Beginnt einen neuen Durchlauf. */
+    /** Legt den Stapel neu. Was im laufenden Durchlauf schon zu sehen war, kommt erst wieder, wenn alle dran waren. */
     private void rebuild() {
         List<File> photos = library.photos(view);
+        List<File> done = alreadySeen(photos);
+        if (!done.isEmpty() && done.size() == photos.size()) {
+            List<String> names = new ArrayList<>();
+            for (File photo : photos) {
+                names.add(photo.getName());
+            }
+            Log.i(TAG, "Neuer Durchlauf: " + names.size());
+            seen.forget(names);
+            done.clear();
+        }
+        List<File> rest = new ArrayList<>(photos);
+        rest.removeAll(new HashSet<>(done));
         if (settings.get(Settings.Key.ORDER) == 1) {
-            Collections.reverse(photos);
-            deck.setSorted(photos);
+            Collections.reverse(rest);
+            deck.setSorted(done, rest);
         } else {
-            deck.setShuffled(photos, library.recentlyAdded(photos));
-            sprinkleOnThisDay();
+            deck.setShuffled(done, rest, library.onThisDay(rest));
         }
     }
 
-    private void sprinkleOnThisDay() {
-        if (settings.get(Settings.Key.ORDER) == 0) {
-            deck.sprinkle(library.onThisDay(library.photos(view)));
+    /** Die schon gezeigten unter photos, das letzte zuletzt. Ein einzeln gestartetes Album läuft immer ganz. */
+    private List<File> alreadySeen(List<File> photos) {
+        List<File> done = new ArrayList<>();
+        if (view.equals(Library.ALL)) {
+            Map<String, File> byName = new HashMap<>();
+            for (File photo : photos) {
+                byName.put(photo.getName(), photo);
+            }
+            for (String name : seen.names()) {
+                if (byName.containsKey(name)) {
+                    done.add(byName.get(name));
+                }
+            }
         }
+        return done;
     }
 
     /** Übernimmt geänderte Alben und Markierungen in den laufenden Durchlauf. */
@@ -975,7 +1004,8 @@ public class MainActivity extends Activity {
             return;
         }
         if (settings.get(Settings.Key.ORDER) == 0) {
-            deck.merge(library.photos(view));
+            List<File> photos = library.photos(view);
+            deck.merge(photos, alreadySeen(photos));
             return;
         }
         File current = deck.current();
@@ -1049,6 +1079,7 @@ public class MainActivity extends Activity {
                 if (result == null) {
                     Log.w(TAG, "Nicht lesbar: " + file.getName());
                     deck.remove(file);
+                    seen.add(file.getName()); // sonst käme es am Ende des Durchlaufs immer wieder
                     ui.postDelayed(advance, deck.size() == 0 ? RETRY_MS : 200);
                     return;
                 }
@@ -1059,6 +1090,9 @@ public class MainActivity extends Activity {
                 Log.i(TAG, "Bild " + names + "aus " + library.title(view) + ": " + deck.size());
                 if (file.equals(deck.current())) { // der Abgleich kann es gerade entfernt haben
                     deck.group(result.files.subList(1, result.files.size()));
+                }
+                for (int i = result.files.size() - 1; i >= 0; i--) { // das Foto vom Stapel zuletzt
+                    seen.add(result.files.get(i).getName());
                 }
                 shownFiles = result.files;
                 shownPlaces = result.places;

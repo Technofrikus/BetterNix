@@ -63,9 +63,9 @@ eine eigene Verwaltung ist am Anfang nicht nötig. Vorschlag für den Start:
 
 Regeln für die Auswahl:
 
-1. **Neues zuerst:** Fotos der letzten 14 Tage kommen etwa dreimal so oft
-2. **An diesem Tag:** Fotos vom gleichen Datum früherer Jahre kommen bevorzugt
-3. **Keine Wiederholung,** bis alle aktiven Fotos einmal dran waren (neue Fotos ausgenommen)
+1. **Neues zuerst:** Neue Fotos kommen als Nächstes, aber nicht öfter als andere
+2. **An diesem Tag:** Fotos vom gleichen Datum früherer Jahre werden vorgezogen
+3. **Keine Wiederholung,** bis alle aktiven Fotos einmal dran waren, auch über Neustarts hinweg
 4. **Ausblenden und Favorit** per Fernbedienung. Ausblenden gilt nur für den Rahmen, im Album bleibt das Foto
 
 ## Technik
