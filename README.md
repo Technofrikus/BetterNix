@@ -13,7 +13,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Gezeigt werden Fotos aus geteilten iCloud-Alben, der Rahmen gleicht sie alle 30 Minuten ab
 - Bildschirmfüllend, auch zwei bis vier Fotos zusammen, der Zuschnitt achtet auf Gesichter
 - Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
-- Alte Nixplay-Fotos sind als Alben wiederhergestellt
+- Alte Nixplay-Fotos sind wiederhergestellt, ein Album je Jahr
 - Quer und hochkant, der Rahmen erkennt seine Lage selbst
 - Zweimal aufs Gehäuse klopfen zeigt das nächste Bild
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
@@ -217,6 +217,9 @@ dazu „Nixplay ohne Album“. Ausgeführt am 28.12.2026. Der iCloud-Abgleich fa
 12-stelliger Kennung. Drei Videos fehlen. Bei rund 280 Fotos ist das Aufnahmedatum unbekannt, dort gilt das Datum
 des Hochladens. Die Originale bei Nixplay sind inzwischen gelöscht, das
 Skript läuft also nur noch nach dem Zurückspielen des Backups.
+
+Danach einmalig nach Aufnahmejahr umsortiert (28.12.2026): `nixplay-2020` bis `nixplay-2024`, 271 Fotos ohne Aufnahmedatum in
+`nixplay-sonstiges`. Die Playlist-Alben gibt es nicht mehr.
 
 Eigene Bilder ohne iCloud hinzufügen:
 
