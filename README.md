@@ -271,7 +271,8 @@ fast untätig (Last um 0,1), deshalb wecken Fernbedienung und Bewegungsmelder.
 **Hilfs-App „Rahmen-Licht“ (`app/licht/`, Paket `de.technofrikus.licht`):** schreibt
 `/sys/class/backlight/backlight/brightness`, das dürfen nur root und `system`. Sie läuft als `android.uid.system`, weil
 sie mit dem öffentlichen AOSP-Testschlüssel signiert ist, den auch die Firmware benutzt (`app/build.sh` lädt ihn). Sie
-nimmt nur Nachrichten der Rahmen-App an und kann nur die Beleuchtung ändern, sofort oder für den nächsten Start. Stürzt die Rahmen-App im Dunkeln ab, macht
+nimmt nur Nachrichten der Rahmen-App an und kann nur die Beleuchtung ändern, sofort oder für den nächsten Start,
+und sich die Lage für die Bootanimation merken. Stürzt die Rahmen-App im Dunkeln ab, macht
 sie das Licht wieder an. Der Schlüssel ist öffentlich: Jeder könnte damit Apps mit Systemrechten für den Rahmen bauen.
 
 Untersucht am 28.12.2026:
@@ -317,11 +318,13 @@ Eingerichtet und gemessen am 28.12.2026. Zeiten in Sekunden ab Kernelstart:
 | Datei | Ziel auf dem Rahmen | Original in `backup/` |
 |---|---|---|
 | `bootanimation.zip` | `/system/media/bootanimation.zip` | `bootanimation-original.zip` |
+| `bootanimation-1.zip` bis `-3.zip` | `/system/media/rahmen/<1 bis 3>/media/bootanimation.zip` | gab es nicht |
 | `bootanim.rc` | `/system/etc/init/bootanim.rc` | `bootanim-original.rc` |
 | `rahmen.rc` | `/system/etc/init/rahmen.rc` | gab es nicht |
 | `logos.bin` | `mmcblk0p4` (`resource`), ab Sektor 107, 676 Sektoren | `logos-original.bin`, ganze Partition: `resource-original.img` |
 
-`vorschau.html` ist Quelle und Vorschau der Animation, `python3 tools/bootlogo/bauen.py` baut daraus die ZIP.
+`vorschau.html` ist Quelle und Vorschau der Animation, `python3 tools/bootlogo/bauen.py` baut daraus die ZIP und die
+drei gedrehten. Die gedrehten liegen nicht im Git, `bauen.py --drehen` baut nur sie, ohne Browser.
 `bootanimation.mp4` und `logo.png` sind nur zum Ansehen.
 
 **Aufspielen nach `/system`:** Datei nach `/data/local/tmp` schieben, dann mit `su 0`:
@@ -348,6 +351,13 @@ Daneben liegt in derselben Partition der Gerätebaum (Sektor 4 bis 106), den der
 - **Die Firmware weicht von Android ab:** Sie wartet nach dem Zeichnen des Sperrbildschirms 3 Sekunden, setzt
   `service.bootanim.exit=1` und stoppt im selben Moment den Dienst `bootanim` (in `KeyguardServiceDelegate`, `services.odex`).
   Der Abschluss lief deshalb nie. Jetzt ist `bootanim` nur ein Auslöser, die Animation spielt der Dienst `rahmenanim`
+- **Hochkant:** `bootanimation` legt seine Fläche beim Start fest an (1920×1080). Dreht sich das Display, während die Animation
+  läuft, verrutscht sie. Deshalb dreht die App erst, wenn `rahmenanim` beendet ist, und die Animation selbst gibt es je
+  Lage gedreht. Die Hilfs-App merkt sich die Lage in `persist.sys.rahmen.lage` (wie `Tilt.turn()`), `bootanim.rc` legt danach den
+  passenden Ordner auf `/oem`, wo `bootanimation` zuerst sucht. Wird der Rahmen ausgeschaltet gedreht, stimmt erst der
+  übernächste Start
+- **Startvorgang mit Bildschirmfotos prüfen:** `stop; start` (mit `su 0`) startet nur Android neu, WLAN-ADB bleibt an. Neue
+  `.rc`-Dateien liest erst ein echter Neustart
 - **Speicher:** Die Animation braucht 210 bis 270 MB, danach ist alles wieder frei. 24 Bilder/s laufen ohne Aussetzer
 - **Testen ohne Neustart** (mit `su 0`): `setprop service.bootanim.exit 0`, `setprop ctl.start bootanim`, beenden mit
   `setprop service.bootanim.exit 1`
@@ -359,7 +369,8 @@ Daneben liegt in derselben Partition der Gerätebaum (Sektor 4 bis 106), den der
   `persist.sys.rahmen.licht` und in Androids Einstellung `screen_brightness`
 - **Uhr:** Solange Januar 2013 gilt, ist der Sonnenstand falsch. Bis zum Abgleich nimmt die App die letzte Helligkeit
 - **Logo:** Zweimal BMP, 240×240, 24 Bit (`logo.bmp`, `logo_kernel.bmp`), 1:1 in der Bildmitte. Angezeigt wird die Kopie in
-  `resource`. Die Kopien in `boot` und `recovery` sind unverändert, der Bootloader prüft bei beiden eine Prüfsumme
+  `resource`. Der Bootloader und der Kernel zeigen es immer quer, bevor
+  der Lagesensor läuft. Die Kopien in `boot` und `recovery` sind unverändert, der Bootloader prüft bei beiden eine Prüfsumme
 - **Partitionen im Backup:** Die Startsektoren aus `mtdparts` gelten plus `0x2000`, `resource` beginnt also bei Sektor 40960
 - **Startprotokoll:** WLAN-ADB ist nach dem Neustart aus. Schaltet man es bald ein, enthält `adb logcat -d -b all` noch den
   ganzen Start
