@@ -8,11 +8,18 @@ import java.util.Random;
  * Prüft die Aufteilung der Collagen mit zufälligen Fotos, Start mit app/test.sh.
  */
 public final class LayoutTest {
-    private static final int W = 1920;
-    private static final int H = 1080;
+    private static int W;
+    private static int H;
     private static final double[] ASPECTS = {4 / 3., 3 / 4., 3 / 2., 2 / 3., 16 / 9., 9 / 16., 1};
 
     public static void main(String[] args) {
+        run(1920, 1080);
+        run(1080, 1920);
+    }
+
+    private static void run(int width, int height) {
+        W = width;
+        H = height;
         Random random = new Random(1);
         int placed = 0;
         int refused = 0;
@@ -40,7 +47,7 @@ public final class LayoutTest {
                 check(cells, items, columns);
             }
         }
-        System.out.println(placed + " Aufteilungen in Ordnung, " + refused + " wegen Gesichtern abgelehnt");
+        System.out.println(W + " x " + H + ": " + placed + " Aufteilungen in Ordnung, " + refused + " wegen Gesichtern abgelehnt");
     }
 
     private static void check(Layout.Cell[] cells, List<Layout.Item> items, int[] columns) {
@@ -65,12 +72,14 @@ public final class LayoutTest {
                         || c.top >= o.bottom + Layout.GAP || o.top >= c.bottom + Layout.GAP, "Trennstrich");
             }
         }
-        // Der Rest ist genau die Fläche der Trennstriche
-        long gaps = (long) (columns.length - 1) * Layout.GAP * H;
+        // Der Rest ist genau die Fläche der Trennstriche, hochkant liegen die Spalten als Zeilen
+        boolean upright = H > W;
+        long gaps = (long) (columns.length - 1) * Layout.GAP * Math.min(W, H);
         int photo = 0;
-        for (int rows : columns) {
-            gaps += (long) (rows - 1) * Layout.GAP * (cells[photo].right - cells[photo].left);
-            photo += rows;
+        for (int count : columns) {
+            Layout.Cell c = cells[photo];
+            gaps += (long) (count - 1) * Layout.GAP * (upright ? c.bottom - c.top : c.right - c.left);
+            photo += count;
         }
         require(area + gaps == (long) W * H, "füllt den Bildschirm");
     }

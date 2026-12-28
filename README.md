@@ -13,6 +13,8 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Gezeigt werden Fotos aus geteilten iCloud-Alben, der Rahmen gleicht sie alle 30 Minuten ab
 - Bildschirmfüllend, auch zwei bis vier Fotos zusammen, der Zuschnitt achtet auf Gesichter
 - Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
+- Alte Nixplay-Fotos sind als Alben wiederhergestellt
+- Quer und hochkant, der Rahmen erkennt seine Lage selbst
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
 
@@ -28,9 +30,7 @@ Hängt gleichzeitig das USB-Kabel dran, braucht `adb` ein Ziel: `-d` für USB, `
 ## Nächste Schritte
 
 1. **Startlogo:** siehe `PLAN.md`
-2. **Standby ganz dunkel.** Vorbild ist ClearFrame, dort geht der Bildschirm nach einer Wartezeit aus und
-   ein Tastendruck weckt ihn. Achtung: Beim Testen könnte der Rahmen schwer wieder aufzuwecken sein
-3. Ideen: feste IP im Router, Wetter oder Kalender einblenden, Drehung per Fernbedienung
+2. Ideen: feste IP im Router, Wetter oder Kalender einblenden
 
 ## Hardware
 
@@ -134,6 +134,9 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `Thumbs.java` | Gespeicherte Vorschaubilder |
 | `Power.java` | Wann der Bildschirm dunkel ist |
 | `MotionSensor.java` | Bewegungsmelder |
+| `Tilt.java` | Lageerkennung: quer oder hochkant |
+| `Backlight.java` | Verbindung zur Hilfs-App in `app/licht/` |
+| `Clock.java` | Uhrzeit im schwarzen Langloch |
 | `Daylight.java` | Sonnenstand, Nachtzeiten, Saison |
 | `AlbumServer.java`, `Qr.java` | Seite zum Hinzufügen eines Albums und ihr QR-Code |
 | `Photo.java` | Laden, Drehen und Einpassen der Bilder |
@@ -175,9 +178,9 @@ die Prüfsumme und legt den nötigen Teil in `app/libs/` ab. Die App wird dadurc
 
 ### iCloud-Alben
 
-Hinzufügen: Zahnrad, „Alben …“, „Album hinzufügen …“, QR-Code mit dem iPhone im selben WLAN scannen, Link einfügen.
+Hinzufügen: Albumtaste, Kachel „Album hinzufügen“, QR-Code mit dem iPhone im selben WLAN scannen, Link einfügen.
 Die Seite läuft unverschlüsselt nur im Heimnetz, unter einer zufälligen Adresse und nur, solange der QR-Code zu sehen
-ist (höchstens 10 Minuten). Entfernen: „Alben …“, Album mit OK öffnen. Abgleich von Hand: Zahnrad, „Jetzt mit iCloud abgleichen“.
+ist (höchstens 10 Minuten). Entfernen: Albumtaste, Album mit OK öffnen. Abgleich von Hand: Zahnrad, „Jetzt mit iCloud abgleichen“.
 
 Die Album-Links stehen in `/sdcard/Rahmen/alben.txt`, einer pro Zeile (`https://photos.icloud.com/shared/album/…`,
 Album ab iOS 27, Zugriff für jeden mit dem Link). Zeilen mit `#` werden übersprungen. Ein Link ist wie ein
@@ -196,6 +199,15 @@ Passwort, deshalb nicht ins Git. Vom Mac aus geht es auch, danach App neu starte
 - Die Schnittstelle ist inoffiziell. Geht nichts mehr, zuerst `tools/album-test.py` vom Mac aus probieren
 - Mitlesen: `adb logcat -s Rahmen`
 
+### Alte Nixplay-Alben
+
+    python3 tools/nixplay-alben.py 192.168.177.49
+
+Kopiert die Fotos aus dem Papierkorb von Nixplay nach `/sdcard/Rahmen/alben/nixplay-<Nummer>/`, je Playlist ein Album,
+dazu „Nixplay ohne Album“. Ausgeführt am 28.12.2026. Der iCloud-Abgleich fasst diese Ordner nicht an, er löscht nur Ordner mit
+12-stelliger Kennung. Drei Videos fehlen. Bei rund 280 Fotos ist das Aufnahmedatum unbekannt, dort gilt das Datum
+des Hochladens. Die Originale liegen weiter bei Nixplay und belegen noch einmal 1,3 GB.
+
 Eigene Bilder ohne iCloud hinzufügen:
 
     adb push foto.jpg /sdcard/Rahmen/
@@ -207,36 +219,61 @@ sonst gilt die EXIF-Drehung.
 | Taste | Diashow | Menüs | Alben und Bildübersicht |
 |---|---|---|---|
 | Ein/Aus | dunkel, bis eine Taste gedrückt wird | ebenso | ebenso |
-| Bilderstapel (F2) | Albumauswahl | Albumauswahl | Bilder des markierten Albums, dann schließen |
+| Bilderstapel (F2, „Albumtaste“) | Albumauswahl | Albumauswahl | markiertes Album an/aus, in der Bildübersicht: zurück zu den Alben |
 | Zahnrad (F4) | Einstellungen | schließen | Einstellungen |
 | Links / Rechts | voriges / nächstes Bild | Wert ändern | auswählen |
 | Hoch / Runter | langsamer / schneller wechseln | Zeile wählen | auswählen |
-| OK | Menü zum Bild: Pause, Favorit, Ausblenden | ausführen | Album abspielen, Bild anzeigen |
+| OK | Menü zum Bild: Pause, Favorit, Ausblenden | ausführen | Menü zum Album (Bilder ansehen, nur dieses abspielen, Saison, entfernen), Bild anzeigen |
 | Zurück | Einblendung schließen | eine Ebene zurück | eine Ebene zurück |
 
 ### Was läuft
 
-- „Alle“ mischt die Alben, die im Zahnrad-Menü unter „Alben …“ auf „an“ stehen oder gerade Saison haben
-- Jeden Morgen um 4 Uhr geht es zurück auf „Alle“, nach einem Neustart ebenso
+- „Eingeschaltete Alben“ mischt alle Alben, die in der Albumauswahl auf „an“ stehen oder gerade Saison haben.
+  Ausgeschaltete sind dort abgedunkelt. Wer ein Album umschaltet, bekommt danach wieder diese Mischung
+- Bildwechsel von 10 Sekunden bis 1 Tag. Bei „1 Tag“ kommt das neue Bild morgens um 4 Uhr. Die Zeit läuft weiter,
+  während der Bildschirm dunkel ist
+- Jeden Morgen um 4 Uhr geht es zurück auf „Eingeschaltete Alben“, nach einem Neustart ebenso
 - Pro Durchlauf kommt jedes Bild einmal, in den ersten 14 Tagen nach dem Hinzufügen dreimal (nur solange weniger als
   die Hälfte aller Bilder neu ist). Fotos vom selben Tag früherer Jahre werden zusätzlich eingestreut
 - Favoriten und Ausblenden gelten nur auf dem Rahmen und gehen bei einer Deinstallation verloren. Bearbeitet man
   ein Foto in iCloud, gilt es als neues Bild. Ausgeblendete Bilder haben eine eigene Kachel in der Albumauswahl
 
+### Ausrichtung
+
+- „Ausrichtung“ im Zahnrad-Menü: automatisch nach Lagesensor oder fest quer, hochkant oder hochkant andersherum
+- Eine neue Lage gilt nach gut einer Sekunde. Im Dunkeln dreht die Anzeige erst beim Wecken
+- Hochkant stehen Collagen in Zeilen statt Spalten, die Übersicht hat 3 mal 5 statt 5 mal 3 Kacheln
+- Der Sensor wird selbst ausgewertet: Er meldet auf dem Standfuß -25° Neigung, darunter gibt Androids Erkennung auf
+
 ### Helligkeit und Abschalten
 
+- Einen Lichtsensor hat der Rahmen nicht. Die Nixplay-App kennt zwar einen (`AmbientLightSensor`), braucht dafür aber
+  `libals_jni.so`, und die fehlt auf diesem Modell (W13B)
 - Die Helligkeit wechselt in der Dämmerung gleitend zwischen „tags“ und „abends“, gerechnet für die Mitte Deutschlands
+- Unter 4 % (10 von 255) lässt Android die Beleuchtung nicht. 1 bis 3 % und ganz aus stellt die Hilfs-App ein.
+  Fehlt sie, dunkelt die App bei 1 bis 3 % das Bild ab
 - „Aus ohne Bewegung“: Bewegung oder eine Taste weckt. Hat der Bewegungsmelder seit dem Start noch nie etwas gemeldet,
   bleibt das Bild an, er könnte ja defekt sein. Stand unten im Zahnrad-Menü
-- „Nachtruhe“: Bewegung weckt nicht, eine Taste weckt für 10 Minuten. Am Ende geht der Rahmen von selbst an
+- „Nachtruhe ab“ (18 bis 2 Uhr oder aus) und „Nachtruhe bis“ (4 bis 10 Uhr) in halben Stunden: Bewegung weckt nicht, eine Taste weckt für 10 Minuten. Am Ende geht der Rahmen von selbst an
 - Mit Ein/Aus ausgeschaltet bleibt er dunkel, bis jemand eine Taste drückt
 - Bewegungsmelder: ioctl auf `/dev/motion0`, `0x4702` ein, `0x4703` aus, dann liefert Lesen ein Byte, ungleich 0 bei
   Bewegung (aus Nixplays `libgpio_jni.so`). Android selbst kennt den Sensor nicht
 
-**Standby** zeigt Schwarz mit Helligkeit 10 von 255. Tiefer lässt Android die App nicht, die
-Hintergrundbeleuchtung ist also nicht ganz aus. Mögliche Wege, beide nicht
-ausprobiert: der Android-Ruhezustand wie bei ClearFrame oder mit Root über
-`/sys/class/backlight/backlight/` (`bl_power` oder `brightness`).
+**Standby** zeigt Schwarz und schaltet die Hintergrundbeleuchtung ganz aus. Der Prozessor läuft weiter, ist dabei aber
+fast untätig (Last um 0,1), deshalb wecken Fernbedienung und Bewegungsmelder.
+
+**Hilfs-App „Rahmen-Licht“ (`app/licht/`, Paket `de.technofrikus.licht`):** schreibt
+`/sys/class/backlight/backlight/brightness`, das dürfen nur root und `system`. Sie läuft als `android.uid.system`, weil
+sie mit dem öffentlichen AOSP-Testschlüssel signiert ist, den auch die Firmware benutzt (`app/build.sh` lädt ihn). Sie
+nimmt nur Nachrichten der Rahmen-App an und kann nur die Beleuchtung ändern. Stürzt die Rahmen-App im Dunkeln ab, macht
+sie das Licht wieder an. Der Schlüssel ist öffentlich: Jeder könnte damit Apps mit Systemrechten für den Rahmen bauen.
+
+Untersucht am 28.12.2026:
+
+- **Prozessor schlafen legen (`mem`):** nicht ausprobiert, der Rahmen hat seit dem Start nie geschlafen. Als Weckquelle
+  eingetragen sind `rockchip-key` (Taste an der Platine) und die Uhr `rk808-rtc`. Infrarot (`gpio3_30`) und
+  Bewegungsmelder (`gpio0_30`, wird nur abgefragt, ohne Interrupt) sind es nicht. Ob Infrarot trotzdem weckt, zeigt
+  nur ein Versuch am Gerät. Im Schlaf gibt es kein WLAN, keinen Abgleich und kein ADB
 
 ### Fernbedienung (gemessen am 27.12.2026)
 

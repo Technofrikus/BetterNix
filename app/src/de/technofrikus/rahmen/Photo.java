@@ -20,7 +20,7 @@ final class Photo {
     private Photo() {}
 
     static Bitmap load(File file, int width, int height) {
-        Bitmap photo = decode(file, width);
+        Bitmap photo = decode(file, Math.max(width, height));
         if (photo == null) {
             return null;
         }

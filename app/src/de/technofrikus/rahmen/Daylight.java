@@ -29,8 +29,17 @@ final class Daylight {
         return (float) (evening + (day - evening) * share);
     }
 
-    static boolean isBetween(int hour, int from, int to) {
-        return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+    /**
+     * Wie stark Schwarz über dem Bild liegen muss (0 bis 1), wenn die Hintergrundbeleuchtung nicht
+     * dunkler als lowest werden kann. Der Exponent gleicht die Gammakurve des Bildschirms aus.
+     */
+    static float shade(float wanted, float lowest) {
+        return wanted >= lowest ? 0 : (float) (1 - Math.pow(Math.max(0, wanted) / lowest, 1 / 2.2));
+    }
+
+    /** Uhrzeiten in derselben Einheit, auch über Mitternacht. */
+    static boolean isBetween(int time, int from, int to) {
+        return from <= to ? time >= from && time < to : time >= from || time < to;
     }
 
     /** Monate 1 bis 12, beide einschließlich, auch über den Jahreswechsel. */

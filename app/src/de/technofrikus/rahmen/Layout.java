@@ -5,7 +5,8 @@ import java.util.List;
 
 /**
  * Teilt den Bildschirm in Spalten mit je einem oder zwei Fotos und legt die Ausschnitte fest.
- * Die Spalten sind so breit, dass alle Fotos etwa gleich viel verlieren. Ohne Android-Klassen,
+ * Die Spalten sind so breit, dass alle Fotos etwa gleich viel verlieren. Steht der Rahmen hochkant,
+ * sind es Zeilen von oben nach unten statt Spalten. Ohne Android-Klassen,
  * Tests in app/test.
  */
 final class Layout {
@@ -81,6 +82,9 @@ final class Layout {
 
     /** Verteilt die Fläche, der Ausschnitt liegt zunächst oben links. */
     private static Cell[] cells(int[] columns, double[] aspects, int width, int height) {
+        if (height > width) {
+            return mirrored(columns, aspects, width, height);
+        }
         double[] natural = new double[columns.length];
         double total = 0;
         int photo = 0;
@@ -116,6 +120,27 @@ final class Layout {
                 cell.cropBottom = Math.min(1, aspect / shape);
                 cells[photo++] = cell;
             }
+        }
+        return cells;
+    }
+
+    /** Hochkant: dieselbe Aufteilung an der Diagonale gespiegelt, aus Spalten werden Zeilen. */
+    private static Cell[] mirrored(int[] rows, double[] aspects, int width, int height) {
+        double[] flipped = new double[aspects.length];
+        for (int i = 0; i < flipped.length; i++) {
+            flipped[i] = 1 / aspects[i];
+        }
+        Cell[] cells = cells(rows, flipped, height, width);
+        for (Cell c : cells) {
+            int left = c.left;
+            c.left = c.top;
+            c.top = left;
+            int right = c.right;
+            c.right = c.bottom;
+            c.bottom = right;
+            double cropRight = c.cropRight;
+            c.cropRight = c.cropBottom;
+            c.cropBottom = cropRight;
         }
         return cells;
     }

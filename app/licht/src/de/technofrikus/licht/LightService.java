@@ -1,0 +1,74 @@
+package de.technofrikus.licht;
+
+import android.app.Service;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
+import android.util.Log;
+
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.util.Arrays;
+
+/**
+ * Stellt die Hintergrundbeleuchtung auf 0 (ganz aus) bis 255. Kann bewusst nur das, denn der Dienst
+ * hat Systemrechte. Nachrichten: what = 1, arg1 = Stufe.
+ */
+public final class LightService extends Service {
+    private static final String TAG = "Rahmen";
+    private static final String CLIENT = "de.technofrikus.rahmen";
+    private static final String FILE = "/sys/class/backlight/backlight/brightness";
+    private static final int SET = 1;
+    /** Verschwindet die Rahmen-App, soll niemand vor einem dunklen Bildschirm stehen. */
+    private static final int FALLBACK = 60;
+    private static final int VISIBLE = 10;
+
+    private final Messenger messenger = new Messenger(new Handler(Looper.getMainLooper()) {
+        @Override
+        public void handleMessage(Message message) {
+            String[] senders = getPackageManager().getPackagesForUid(message.sendingUid);
+            if (message.what == SET && senders != null && Arrays.asList(senders).contains(CLIENT)) {
+                set(Math.max(0, Math.min(255, message.arg1)));
+            }
+        }
+    });
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return messenger.getBinder();
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        if (current() < VISIBLE) {
+            set(FALLBACK);
+        }
+        return false;
+    }
+
+    private static int current() {
+        try (BufferedReader in = new BufferedReader(new FileReader(FILE))) {
+            return Integer.parseInt(in.readLine().trim());
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Beleuchtung nicht lesbar: " + e);
+            return -1;
+        }
+    }
+
+    private static void set(int level) {
+        if (current() == level) {
+            return;
+        }
+        try (FileWriter out = new FileWriter(FILE)) {
+            out.write(String.valueOf(level));
+            Log.i(TAG, "Beleuchtung: " + level);
+        } catch (IOException e) {
+            Log.w(TAG, "Beleuchtung nicht änderbar: " + e);
+        }
+    }
+}

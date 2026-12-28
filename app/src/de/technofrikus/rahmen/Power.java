@@ -72,8 +72,9 @@ final class Power {
     private void tick() {
         ui.postDelayed(tick, TICK_MS);
         long now = SystemClock.elapsedRealtime();
+        Calendar time = Calendar.getInstance();
         boolean night = System.currentTimeMillis() > Sync.CLOCK_VALID_MS
-                && settings.isNight(Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
+                && settings.isNight(time.get(Calendar.HOUR_OF_DAY) * 60 + time.get(Calendar.MINUTE));
         // Ohne je erkannte Bewegung könnte der Sensor defekt sein, dann bleibt das Bild an
         boolean idle = settings.idleMs() > 0 && lastMotion > 0 && sensor.error() == null
                 && now - lastActivity > settings.idleMs();

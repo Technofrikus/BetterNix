@@ -146,8 +146,8 @@ final class Collage {
                 Layout.Cell[] cells = Layout.place(split, items, width, height);
                 Bitmap bitmap = cells == null ? null : draw(files, cells, width, height);
                 if (bitmap != null) {
-                    Log.i(TAG, count + " Fotos in " + split.length + " Spalten");
-                    List<String> places = places(split);
+                    Log.i(TAG, count + " Fotos in " + split.length + (height > width ? " Zeilen" : " Spalten"));
+                    List<String> places = places(split, height > width);
                     int at = files.indexOf(first);
                     files.add(0, files.remove(at));
                     places.add(0, places.remove(at));
@@ -162,13 +162,22 @@ final class Collage {
         return (i < 0 ? first : partners.get(i)).getName();
     }
 
-    private static List<String> places(int[] columns) {
+    private static List<String> places(int[] columns, boolean upright) {
+        if (upright) {
+            String[][] rows = {{""}, {"oben", "unten"}, {"oben", "Mitte", "unten"},
+                    {"ganz oben", "halb oben", "halb unten", "ganz unten"}};
+            return places(columns, rows, " links", " rechts");
+        }
         String[][] names = {{""}, {"links", "rechts"}, {"links", "Mitte", "rechts"},
                 {"ganz links", "halb links", "halb rechts", "ganz rechts"}};
+        return places(columns, names, " oben", " unten");
+    }
+
+    private static List<String> places(int[] columns, String[][] names, String first, String second) {
         List<String> places = new ArrayList<>();
         for (int c = 0; c < columns.length; c++) {
             for (int row = 0; row < columns[c]; row++) {
-                places.add(names[columns.length - 1][c] + (columns[c] == 1 ? "" : row == 0 ? " oben" : " unten"));
+                places.add(names[columns.length - 1][c] + (columns[c] == 1 ? "" : row == 0 ? first : second));
             }
         }
         return places;

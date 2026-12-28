@@ -34,12 +34,16 @@ final class Library {
     /** Bilder direkt im Ordner, ohne iCloud. */
     static final String OWN = "eigene";
 
+    /** Beginn der Kennung von Alben, die aus der alten Nixplay-Software stammen (tools/nixplay-alben.py). */
+    static final String NIXPLAY = "nixplay-";
+
     static final int ON = 0;
+    private static final int OFF = 1;
     static final int SEASON = 2;
     private static final String[] MODES = {"an", "aus", "Saison"};
     private static final long NEW_MS = 14 * 86_400_000L;
     private static final Pattern IMAGE = Pattern.compile("(?i).+\\.(jpe?g|png|webp|gif|bmp)");
-    private static final Pattern DATED = Pattern.compile("(\\d{8}-\\d{6})_[0-9a-f]{16}\\.jpg");
+    private static final Pattern DATED = Pattern.compile("(\\d{8}-\\d{6})_[0-9a-f]{16}(_r\\d+)?\\.jpg");
 
     static final class Album {
         final String id;
@@ -117,9 +121,14 @@ final class Library {
         return new ArrayList<>(albums.values());
     }
 
+    /** null bei Ansichten wie den Favoriten. */
+    Album album(String id) {
+        return albums.get(id);
+    }
+
     String title(String view) {
         switch (view) {
-            case ALL: return "Alle";
+            case ALL: return "Eingeschaltete Alben";
             case FAVORITES: return "Favoriten";
             case HIDDEN: return "Ausgeblendet";
             default: return albums.containsKey(view) ? albums.get(view).title : "Album";
@@ -201,7 +210,7 @@ final class Library {
     }
 
     /**
-     * Aufnahmetag eines iCloud-Fotos, sonst leer. In Weltzeit, bei uns beginnt der Tag also um 1 oder 2 Uhr:
+     * Aufnahmetag eines iCloud- oder Nixplay-Fotos, sonst leer. In Weltzeit, bei uns beginnt der Tag also um 1 oder 2 Uhr:
      * Fotos kurz nach Mitternacht zählen noch zum Abend davor.
      */
     static String day(File photo) {
@@ -251,6 +260,16 @@ final class Library {
     private boolean isActive(String id, int month) {
         int mode = mode(id);
         return mode == ON || mode == SEASON && Daylight.inSeason(month, month(id, true), month(id, false));
+    }
+
+    /** Gehört das Album heute zur Diashow? */
+    boolean isActive(String id) {
+        return isActive(id, Calendar.getInstance().get(Calendar.MONTH) + 1);
+    }
+
+    /** Einfach an oder aus, eine eingestellte Saison wird dabei überschrieben. */
+    void toggle(String id) {
+        prefs.edit().putInt("modus_" + id, isActive(id) ? OFF : ON).apply();
     }
 
     int mode(String id) {

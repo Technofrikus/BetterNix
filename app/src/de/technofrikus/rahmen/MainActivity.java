@@ -3,8 +3,16 @@ package de.technofrikus.rahmen;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Point;
+import android.graphics.drawable.ColorDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
@@ -13,6 +21,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.text.format.Formatter;
 import android.util.Log;
 import android.view.Gravity;
@@ -22,7 +31,6 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextClock;
 import android.widget.TextView;
 
 import java.io.File;
@@ -44,12 +52,26 @@ public class MainActivity extends Activity {
     private static final String TAG = "Rahmen";
     private static final int FADE_MS = 1200;
     private static final int RETRY_MS = 5000;
+    /** So lange bleibt ein überfälliges Bild nach dem Wecken oder einem Menü mindestens noch stehen. */
+    private static final long OVERDUE_MS = 3000;
+    /** Danach ist auch eine gleitende Helligkeitsänderung von Android zu Ende. */
+    private static final long FADED_MS = 3000;
     /** Wie oft eine Collage Fotos vom selben Tag bevorzugt. */
     private static final int SAME_DAY_PERCENT = 67;
+    /** Kachel „Album hinzufügen“ in der Albumauswahl. */
+    private static final String ADD = "neu";
     private static final int QR_CELL = 16;
     private static final long QR_CLOSE_MS = 10 * 60_000L;
     /** Um diese Uhrzeit beginnt für den Rahmen ein neuer Tag. */
     private static final long DAY_START_MS = 4 * 3_600_000L;
+
+    /** Passend zu Tilt.turn(). Das Display ist quer eingebaut. */
+    private static final int[] ORIENTATIONS = {ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT};
+    /** Feste Lagen zu den Auswahlwerten von Settings.Key.TURN ab 1. */
+    private static final int[] FIXED_TURNS = {0, 3, 1};
+    private static final int TILT_US = 500_000;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
@@ -57,15 +79,33 @@ public class MainActivity extends Activity {
     private final Runnable advance = () -> show(1);
     private final Runnable hideHint = () -> this.hint.setVisibility(View.GONE);
     private final Runnable closeQr = this::closeQr;
+    private final Runnable applyBacklight = this::applyBacklight;
+    private final SensorEventListener tiltListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            if (tilt.feed(event.values[0], event.values[1], SystemClock.elapsedRealtime())) {
+                Log.i(TAG, "Lage: " + tilt.turn());
+                settings.setLastTurn(tilt.turn());
+                applyTurn();
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+    };
 
     private HandlerThread loaderThread;
     private HandlerThread thumbThread;
     private Handler loader;
     private Handler thumbLoader;
     private Settings settings;
+    private Tilt tilt;
+    /** Größe des Bildschirms in der aktuellen Lage. */
+    private final Point screen = new Point();
     private Library library;
     private Thumbs thumbs;
     private Power power;
+    private Backlight backlight;
     private Sync sync;
     private AlbumServer server;
     /** Nur im loader-Thread benutzen. */
@@ -75,7 +115,7 @@ public class MainActivity extends Activity {
     private ImageView front;
     private ImageView back;
     private TextView hint;
-    private TextClock clock;
+    private Clock clock;
     private View curtain;
     private View qr;
     private Menu menu;
@@ -92,7 +132,13 @@ public class MainActivity extends Activity {
     private List<String> shownPlaces = new ArrayList<>();
     private List<File> shownFiles = new ArrayList<>();
     private boolean paused;
+    /** Deckkraft des Schwarz über allem, 0 bis 255. */
+    private int shading;
     private boolean visible;
+    /** Wann das aktuelle Bild kam, in SystemClock.elapsedRealtime. */
+    private long shownAt;
+    /** Die Hilfs-App hat die Beleuchtung unter das gestellt, was Android kennt. */
+    private boolean lowered;
     private boolean wifiAdb;
     private String day;
 
@@ -117,12 +163,14 @@ public class MainActivity extends Activity {
         settings = new Settings(prefs);
         wifiAdb = WifiAdb.isOn();
         settings.set(Settings.Key.ADB, wifiAdb ? 1 : 0);
+        tilt = new Tilt(settings.lastTurn());
         library = new Library(folder, prefs);
         thumbs = new Thumbs(getCacheDir());
         day = today();
 
         createViews();
         power = new Power(ui, settings, this::onPowerChanged, this::onTick);
+        backlight = new Backlight(this, this::applyBrightness);
         applySettings();
         rebuild();
         prepareThumbs();
@@ -144,25 +192,17 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams hintLp = wrap(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hintLp.bottomMargin = 60;
 
-        clock = new TextClock(this);
-        clock.setFormat24Hour("HH:mm");
-        clock.setFormat12Hour("HH:mm");
-        clock.setTextColor(Color.WHITE);
-        clock.setTextSize(56);
-        clock.setShadowLayer(12, 0, 0, Color.BLACK);
+        clock = new Clock(this);
         FrameLayout.LayoutParams clockLp = wrap(Gravity.TOP | Gravity.END);
-        clockLp.setMargins(0, 30, 50, 0);
+        clockLp.setMargins(0, 36, 36, 0);
 
         menu = new Menu(this);
         picker = new Overview(this, ui, loader, thumbs, index -> {
             String picked = pickerViews.get(index);
-            closeOverlays();
-            if (library.photos(picked).isEmpty()) {
-                hint("Keine Bilder in „" + library.title(picked) + "“");
+            if (picked.equals(ADD)) {
+                openQr();
             } else {
-                setView(picked);
-                hint(library.title(picked));
-                show(1);
+                openAlbum(picked);
             }
         });
         overview = new Overview(this, ui, loader, thumbs, index -> {
@@ -190,6 +230,44 @@ public class MainActivity extends Activity {
         root.addView(hint, hintLp);
         root.addView(curtain);
         setContentView(root);
+        measureScreen();
+    }
+
+    // ---- Ausrichtung ----
+
+    /** Dreht die Anzeige passend zur Lage oder zur festen Einstellung. Im Dunkeln erst beim Wecken. */
+    private void applyTurn() {
+        if (power.isAsleep()) {
+            return;
+        }
+        int fixed = settings.get(Settings.Key.TURN);
+        int wanted = ORIENTATIONS[fixed == 0 ? tilt.turn() : FIXED_TURNS[fixed - 1]];
+        if (getRequestedOrientation() != wanted) {
+            setRequestedOrientation(wanted);
+        }
+    }
+
+    private boolean measureScreen() {
+        Point before = new Point(screen);
+        getWindowManager().getDefaultDisplay().getRealSize(screen);
+        if (screen.equals(before)) {
+            return false;
+        }
+        picker.arrange(screen.x, screen.y);
+        overview.arrange(screen.x, screen.y);
+        return true;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (measureScreen()) {
+            Log.i(TAG, "Bildschirm: " + screen.x + " x " + screen.y);
+            deck.separate(); // dieselben Fotos passen jetzt vielleicht nicht mehr zusammen
+            if (visible) {
+                show(deck.current() == null ? 1 : 0);
+            }
+        }
     }
 
     private static FrameLayout.LayoutParams wrap(int gravity) {
@@ -202,12 +280,16 @@ public class MainActivity extends Activity {
         super.onResume();
         visible = true;
         power.key();
+        SensorManager sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
+        sensors.registerListener(tiltListener, sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), TILT_US);
+        applyBrightness();
         show(deck.current() == null ? 1 : 0);
     }
 
     @Override
     protected void onPause() {
         visible = false;
+        ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(tiltListener);
         ui.removeCallbacks(advance);
         super.onPause();
     }
@@ -218,6 +300,7 @@ public class MainActivity extends Activity {
         menu.close();
         sync.stop();
         power.stop();
+        backlight.stop();
         ui.removeCallbacksAndMessages(null);
         loaderThread.quit();
         thumbThread.quit();
@@ -281,7 +364,7 @@ public class MainActivity extends Activity {
         if (qr != null) {
             if (ok || code == KeyEvent.KEYCODE_BACK) {
                 closeQr();
-                openAlbums();
+                openPicker(ADD);
             }
         } else if (menu.isOpen()) {
             menu.onKey(code);
@@ -328,12 +411,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Erst die Alben, noch einmal: die Bilder des markierten Albums, noch einmal: zurück zur Diashow. */
+    /** Öffnet die Alben. Dort schaltet dieselbe Taste das markierte Album an oder aus. */
     private void onAlbumKey() {
         if (overview.isOpen()) {
-            closeOverlays();
+            openPicker(overviewView);
         } else if (picker.isOpen()) {
-            openOverview(pickerViews.get(picker.selected()));
+            if (menu.isOpen()) {
+                openPicker(pickerViews.get(picker.selected()));
+            } else {
+                toggleAlbum();
+            }
         } else {
             closeOverlays();
             openPicker(view);
@@ -343,6 +430,8 @@ public class MainActivity extends Activity {
     // ---- Alben und Übersicht ----
 
     private void openPicker(String selected) {
+        menu.close();
+        overview.close();
         pickerViews = new ArrayList<>();
         pickerViews.add(Library.ALL);
         pickerViews.add(Library.FAVORITES);
@@ -352,29 +441,68 @@ public class MainActivity extends Activity {
         if (!library.photos(Library.HIDDEN).isEmpty()) {
             pickerViews.add(Library.HIDDEN);
         }
+        pickerViews.add(ADD);
         List<File> covers = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
         for (String id : pickerViews) {
-            List<File> photos = library.photos(id);
+            List<File> photos = id.equals(ADD) ? new ArrayList<>() : library.photos(id);
             covers.add(photos.isEmpty() ? null : photos.get(0));
-            labels.add((id.equals(view) ? "▶ " : "") + library.title(id) + "\n"
-                    + photos.size() + (photos.size() == 1 ? " Bild" : " Bilder"));
         }
-        picker.open(covers, labels, Math.max(0, pickerViews.indexOf(selected)));
+        picker.open(covers, pickerLabels(), pickerDimmed(), "Albumtaste: an / aus   |   OK: öffnen   |   Zurück: Diashow",
+                Math.max(0, pickerViews.indexOf(selected)));
         clock.setVisibility(View.GONE);
         schedule();
+    }
+
+    private List<String> pickerLabels() {
+        List<String> labels = new ArrayList<>();
+        for (String id : pickerViews) {
+            if (id.equals(ADD)) {
+                labels.add("+ Album hinzufügen");
+                continue;
+            }
+            String state = "";
+            if (library.album(id) != null) {
+                state = library.mode(id) == Library.SEASON ? (library.isActive(id) ? "Saison: an" : "Saison: aus")
+                        : library.modeText(id);
+                state = (library.isActive(id) ? "✓ " : "") + state + "  ·  ";
+            }
+            labels.add((id.equals(view) ? "▶ " : "") + library.title(id) + "\n"
+                    + state + count(library.photos(id).size()));
+        }
+        return labels;
+    }
+
+    private List<Boolean> pickerDimmed() {
+        List<Boolean> dimmed = new ArrayList<>();
+        for (String id : pickerViews) {
+            dimmed.add(library.album(id) != null && !library.isActive(id));
+        }
+        return dimmed;
+    }
+
+    /** Die Albumtaste schaltet das markierte Album an oder aus. */
+    private void toggleAlbum() {
+        String id = pickerViews.get(picker.selected());
+        if (library.album(id) == null) {
+            return;
+        }
+        library.toggle(id);
+        albumsChanged();
+        openPicker(id);
     }
 
     private void openOverview(String id) {
         List<File> photos = library.photos(id);
         if (photos.isEmpty()) {
+            closeOverlays();
             hint("Keine Bilder in „" + library.title(id) + "“");
             return;
         }
         overviewView = id;
         overviewFiles = photos;
+        menu.close();
         picker.close();
-        overview.open(photos, null, Math.max(0, photos.indexOf(deck.current())));
+        overview.open(photos, null, null, "OK: Bild zeigen   |   Zurück: Alben", Math.max(0, photos.indexOf(deck.current())));
         schedule();
     }
 
@@ -389,7 +517,8 @@ public class MainActivity extends Activity {
     // ---- Menüs ----
 
     private Menu.Row setting(Settings.Key key) {
-        return Menu.Row.choice(() -> key.label, () -> settings.text(key), step -> change(key, step), null);
+        return Menu.Row.choice(() -> key.label, () -> settings.text(key), step -> change(key, step), null)
+                .limited(step -> settings.canChange(key, step));
     }
 
     private void change(Settings.Key key, int step) {
@@ -410,7 +539,6 @@ public class MainActivity extends Activity {
 
     private void openSettings() {
         List<Menu.Row> rows = new ArrayList<>();
-        rows.add(Menu.Row.action(() -> "Alben …", this::openAlbums));
         rows.add(Menu.Row.action(() -> "Jetzt mit iCloud abgleichen", sync::now));
         for (Settings.Key key : Settings.Key.values()) {
             rows.add(setting(key));
@@ -424,48 +552,66 @@ public class MainActivity extends Activity {
         schedule();
     }
 
-    private void openAlbums() {
+    /** Menü zu einer Kachel der Albumauswahl. Favoriten und Ähnliches haben nichts einzustellen. */
+    private void openAlbum(String id) {
         List<Menu.Row> rows = new ArrayList<>();
-        for (Library.Album album : library.albums()) {
-            rows.add(Menu.Row.choice(() -> album.title + " (" + album.photos.size() + ")",
-                    () -> library.modeText(album.id), step -> {
-                        library.changeMode(album.id, step);
-                        refreshDeck();
-                    }, () -> openAlbum(album)));
+        rows.add(Menu.Row.action(() -> "Bilder ansehen und auswählen …", () -> openOverview(id)));
+        rows.add(Menu.Row.action(() -> id.equals(Library.ALL) ? "Diashow abspielen" : "Nur diese abspielen (bis 4 Uhr früh)",
+                () -> play(id)));
+        Library.Album album = library.album(id);
+        if (album != null) {
+            rows.add(Menu.Row.choice(() -> "In der Diashow", () -> library.modeText(id), step -> {
+                library.changeMode(id, step);
+                albumsChanged();
+            }, null));
+            rows.add(monthRow(id, "Saison von", true));
+            rows.add(monthRow(id, "Saison bis", false));
         }
-        rows.add(Menu.Row.action(() -> "Album hinzufügen …", this::openQr));
-        menu.open("Alben", rows, () -> "Links/Rechts: in „Alle“ zeigen, OK: mehr\n" + sync.status(), this::openSettings);
-        schedule();
-    }
-
-    private void openAlbum(Library.Album album) {
-        List<Menu.Row> rows = new ArrayList<>();
-        rows.add(Menu.Row.choice(() -> "In „Alle“ zeigen", () -> library.modeText(album.id), step -> {
-            library.changeMode(album.id, step);
-            refreshDeck();
-        }, null));
-        rows.add(monthRow(album.id, "Saison von", true));
-        rows.add(monthRow(album.id, "Saison bis", false));
-        if (!album.id.equals(Library.OWN)) {
+        if (album != null && !id.equals(Library.OWN)) {
             boolean[] asked = {false};
             rows.add(Menu.Row.action(() -> asked[0] ? "Wirklich entfernen? Noch einmal OK" : "Vom Rahmen entfernen", () -> {
                 if (asked[0]) {
-                    sync.remove(album.id);
+                    sync.remove(id);
                     closeOverlays();
                     hint("„" + album.title + "“ wird vom Rahmen entfernt");
                 }
                 asked[0] = true;
             }));
         }
-        menu.open(album.title, rows, () -> album.photos.size() + " Bilder. In iCloud ändert sich hier nichts.",
-                this::openAlbums);
+        menu.open(library.title(id), rows, () -> count(library.photos(id).size())
+                + (album == null ? "" : id.startsWith(Library.NIXPLAY) ? ". Alte Nixplay-Bilder, nur auf dem Rahmen."
+                : ". In iCloud ändert sich hier nichts."), () -> openPicker(id));
+    }
+
+    private void play(String id) {
+        closeOverlays();
+        if (library.photos(id).isEmpty()) {
+            hint("Keine Bilder in „" + library.title(id) + "“");
+            return;
+        }
+        setView(id);
+        hint(library.title(id));
+        show(1);
+    }
+
+    /** Ein Album kam dazu oder fiel weg: Wer Alben zusammenstellt, will danach auch die Mischung sehen. */
+    private void albumsChanged() {
+        if (view.equals(Library.ALL)) {
+            refreshDeck();
+        } else {
+            setView(Library.ALL);
+        }
+    }
+
+    private static String count(int photos) {
+        return photos + (photos == 1 ? " Bild" : " Bilder");
     }
 
     private Menu.Row monthRow(String id, String label, boolean start) {
         return Menu.Row.choice(() -> label,
                 () -> new DateFormatSymbols(Locale.GERMANY).getMonths()[library.month(id, start) - 1], step -> {
                     library.changeMonth(id, start, step);
-                    refreshDeck();
+                    albumsChanged();
                 }, null);
     }
 
@@ -520,6 +666,7 @@ public class MainActivity extends Activity {
 
     /** Zeigt den QR-Code zur Seite des Rahmens, auf der man einen Album-Link einfügt. */
     private void openQr() {
+        closeOverlays();
         int ip = ip();
         boolean[][] code;
         try {
@@ -534,7 +681,6 @@ public class MainActivity extends Activity {
             hint("Geht nicht: " + e.getMessage());
             return;
         }
-        menu.close();
         Bitmap small = Bitmap.createBitmap(Qr.SIZE + 8, Qr.SIZE + 8, Bitmap.Config.ARGB_8888);
         small.eraseColor(Color.WHITE);
         for (int y = 0; y < Qr.SIZE; y++) {
@@ -615,6 +761,10 @@ public class MainActivity extends Activity {
             } else {
                 setView(Library.ALL);
             }
+            if (settings.isDaily()) { // das neue Bild kommt morgens, nicht 24 Stunden nach dem letzten Tastendruck
+                shownAt = SystemClock.elapsedRealtime() - settings.intervalMs();
+                schedule();
+            }
         }
     }
 
@@ -625,16 +775,56 @@ public class MainActivity extends Activity {
 
     private void applyBrightness() {
         WindowManager.LayoutParams attrs = getWindow().getAttributes();
-        float wanted = power.isAsleep() ? 0f : settings.brightness(System.currentTimeMillis());
+        float brightness = settings.brightness(System.currentTimeMillis());
+        float wanted = Math.max(brightness, Settings.MIN_BACKLIGHT);
+        int shade = 0;
+        if (backlight.available()) {
+            if (power.isAsleep()) {
+                wanted = attrs.screenBrightness; // jede Änderung würde das Licht wieder einschalten
+            }
+        } else if (power.isAsleep()) {
+            wanted = Settings.MIN_BACKLIGHT;
+        } else {
+            // Ohne Hilfs-App wird unter dem Minimum der Beleuchtung stattdessen das Bild abgedunkelt
+            shade = Math.round(255 * Daylight.shade(brightness, Settings.MIN_BACKLIGHT));
+        }
+        if (shade != shading) {
+            shading = shade;
+            root.setForeground(shade == 0 ? null : new ColorDrawable(shade << 24));
+        }
         if (attrs.screenBrightness != wanted) {
             attrs.screenBrightness = wanted;
             getWindow().setAttributes(attrs);
+        }
+        applyBacklight();
+        ui.removeCallbacks(applyBacklight);
+        ui.postDelayed(applyBacklight, FADED_MS);
+    }
+
+    /** Stellt über die Hilfs-App ein, was Android nicht zulässt: ganz aus und unter 4 %. */
+    private void applyBacklight() {
+        if (!visible || !backlight.available()) {
+            lowered = false; // Android oder die Hilfs-App stellt dann selbst eine sichtbare Helligkeit ein
+            return;
+        }
+        float brightness = settings.brightness(System.currentTimeMillis());
+        if (power.isAsleep()) {
+            backlight.set(0);
+            lowered = true;
+        } else if (brightness < Settings.MIN_BACKLIGHT) {
+            backlight.set(Math.max(1, Math.round(255 * brightness)));
+            lowered = true;
+        } else if (lowered) {
+            // Android hält seinen Wert für unverändert und würde ihn nicht noch einmal setzen
+            backlight.set(Math.round(255 * getWindow().getAttributes().screenBrightness));
+            lowered = false;
         }
     }
 
     private void applySettings() {
         clock.setVisibility(settings.isOn(Settings.Key.CLOCK) && !overview.isOpen() && !picker.isOpen()
                 ? View.VISIBLE : View.GONE);
+        applyTurn();
         applyBrightness();
         boolean wanted = settings.isOn(Settings.Key.ADB);
         if (wifiAdb != wanted) {
@@ -698,6 +888,9 @@ public class MainActivity extends Activity {
         library.reload();
         refreshDeck();
         prepareThumbs();
+        if (picker.isOpen() && !menu.isOpen()) {
+            openPicker(pickerViews.get(picker.selected()));
+        }
     }
 
     private void prepareThumbs() {
@@ -713,7 +906,8 @@ public class MainActivity extends Activity {
     private void schedule() {
         ui.removeCallbacks(advance);
         if (visible && !paused && !power.isAsleep() && !overlayOpen()) {
-            ui.postDelayed(advance, settings.intervalMs());
+            long left = shownAt + settings.intervalMs() - SystemClock.elapsedRealtime();
+            ui.postDelayed(advance, Math.max(OVERDUE_MS, left));
         }
     }
 
@@ -726,8 +920,8 @@ public class MainActivity extends Activity {
         }
         File file = deck.move(step);
         if (file == null) {
-            hint(library.everything().isEmpty() ? "Noch keine Bilder: Zahnrad, Alben, Album hinzufügen"
-                    : "Alle Alben sind ausgeschaltet: Zahnrad, Alben");
+            hint(library.everything().isEmpty() ? "Noch keine Bilder: Albumtaste, Album hinzufügen"
+                    : "Alle Alben sind ausgeschaltet: Albumtaste drücken");
             if (visible) {
                 ui.postDelayed(advance, RETRY_MS);
             }
@@ -738,11 +932,13 @@ public class MainActivity extends Activity {
         List<File> others = exact ? deck.shown().subList(1, deck.shown().size()) : deck.upcoming(Collage.LOOKAHEAD,
                 random.nextInt(100) < SAME_DAY_PERCENT ? sameDay(file) : photo -> false);
         int id = ++request;
+        int width = screen.x;
+        int height = screen.y;
         loader.post(() -> {
             if (id != request) {
                 return; // schon weitergeblättert
             }
-            Collage.Result result = collage.create(file, others, exact, mode, 1920, 1080);
+            Collage.Result result = collage.create(file, others, exact, mode, width, height);
             ui.post(() -> {
                 if (id != request) {
                     return;
@@ -764,6 +960,7 @@ public class MainActivity extends Activity {
                 shownFiles = result.files;
                 shownPlaces = result.places;
                 fadeTo(result.bitmap);
+                shownAt = SystemClock.elapsedRealtime();
                 schedule();
                 if (mode != Collage.WHOLE) {
                     List<File> next = deck.upcoming(1, photo -> false);

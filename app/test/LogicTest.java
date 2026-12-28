@@ -152,6 +152,10 @@ public class LogicTest {
         check(Daylight.brightness(1782040920000L, 0.1f, 0.5f) == 0.5f, "Tag");
         check(Daylight.isBetween(23, 23, 6) && Daylight.isBetween(5, 23, 6) && !Daylight.isBetween(6, 23, 6)
                 && !Daylight.isBetween(22, 23, 6) && Daylight.isBetween(0, 0, 7), "Nachtruhe");
+        check(Daylight.isBetween(1350, 1350, 390) && Daylight.isBetween(389, 1350, 390)
+                && !Daylight.isBetween(390, 1350, 390) && !Daylight.isBetween(1349, 1350, 390), "Nachtruhe halbe Stunden");
+        check(Daylight.shade(0.04f, 0.04f) == 0 && Daylight.shade(0.5f, 0.04f) == 0 && Daylight.shade(0, 0.04f) == 1
+                && Daylight.shade(0.01f, 0.04f) > Daylight.shade(0.02f, 0.04f), "Abdunkeln");
         check(Daylight.inSeason(12, 12, 12) && !Daylight.inSeason(11, 12, 12) && Daylight.inSeason(1, 11, 2)
                 && !Daylight.inSeason(3, 11, 2), "Saison");
 

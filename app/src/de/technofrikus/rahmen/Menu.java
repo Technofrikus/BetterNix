@@ -2,6 +2,9 @@ package de.technofrikus.rahmen;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.widget.LinearLayout;
@@ -9,6 +12,7 @@ import android.widget.TextView;
 
 import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
 /** Menü für die Fernbedienung: hoch/runter wählt eine Zeile, links/rechts ändert sie, OK führt sie aus. */
@@ -18,6 +22,8 @@ final class Menu extends LinearLayout {
         private final Supplier<String> value;
         private final IntConsumer change;
         private final Runnable ok;
+        /** Ob es in Richtung -1 oder 1 weitergeht. */
+        private IntPredicate possible = step -> true;
 
         private Row(Supplier<String> text, Supplier<String> value, IntConsumer change, Runnable ok) {
             this.text = text;
@@ -29,6 +35,12 @@ final class Menu extends LinearLayout {
         /** Zeile mit änderbarem Wert; OK schaltet weiter oder führt ok aus. */
         static Row choice(Supplier<String> text, Supplier<String> value, IntConsumer change, Runnable ok) {
             return new Row(text, value, change, ok);
+        }
+
+        /** Für Werte mit Anfang und Ende: Dort verschwindet der Pfeil. */
+        Row limited(IntPredicate possible) {
+            this.possible = possible;
+            return this;
         }
 
         static Row action(Supplier<String> text, Runnable ok) {
@@ -127,6 +139,16 @@ final class Menu extends LinearLayout {
         }
     }
 
+    /** Ein fehlender Pfeil behält seinen Platz, damit der Wert beim Umschalten nicht springt. */
+    private static void arrow(SpannableStringBuilder line, String text, boolean shown) {
+        int from = line.length();
+        line.append(text);
+        if (!shown) {
+            line.setSpan(new ForegroundColorSpan(Color.TRANSPARENT), from, line.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
     private void refresh() {
         removeCallbacks(tick);
         int first = Math.max(0, Math.min(selected - VISIBLE_ROWS / 2, rows.size() - VISIBLE_ROWS));
@@ -139,8 +161,18 @@ final class Menu extends LinearLayout {
             Row row = rows.get(at);
             boolean active = at == selected;
             String value = row.value == null ? "" : row.value.get();
-            views[i].setText(row.text.get() + (row.value == null ? "" : ":  ")
-                    + (active && row.change != null ? "◀  " + value + "  ▶" : value));
+            SpannableStringBuilder line = new SpannableStringBuilder(row.text.get());
+            if (row.value != null) {
+                line.append(":  ");
+            }
+            if (active && row.change != null) {
+                arrow(line, "◀  ", row.possible.test(-1));
+                line.append(value);
+                arrow(line, "  ▶", row.possible.test(1));
+            } else {
+                line.append(value);
+            }
+            views[i].setText(line);
             views[i].setTextColor(active ? Color.BLACK : Color.WHITE);
             views[i].setBackgroundColor(active ? 0xFFFFB300 : Color.TRANSPARENT);
         }

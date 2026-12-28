@@ -1,5 +1,5 @@
 #!/bin/bash
-# Baut build/rahmen.apk. "install" spielt sie per USB auf den Rahmen und startet sie,
+# Baut build/rahmen.apk und die Hilfs-App build/licht.apk. "install" spielt sie per USB auf den Rahmen und startet sie,
 # "install <IP>" über WLAN (vorher im Zahnrad-Menü WLAN-ADB einschalten).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -26,6 +26,24 @@ if [ ! -f "libs/opencv-$OPENCV/classes.jar" ]; then
 fi
 LIB=$PWD/libs/opencv-$OPENCV
 
+# Öffentlicher Testschlüssel aus dem Android-Quellcode, mit dem auch die Firmware des Rahmens signiert ist.
+# Nur damit darf die Hilfs-App in licht/ als Systemnutzer laufen.
+KEY=libs/plattform
+if [ ! -f $KEY/platform.pk8 ]; then
+  tmp=$(mktemp -d)
+  for file in platform.pk8 platform.x509.pem; do
+    curl -fsSL "https://android.googlesource.com/platform/build/+/refs/tags/android-7.1.2_r36/target/product/security/$file?format=TEXT" |
+      base64 -d >"$tmp/$file"
+  done
+  (cd "$tmp" && shasum -a 256 -c -) <<'SUMS'
+1ad8ef556870edb70f69a9d3c112544c07de5162ba440d84d33f8bb0c5962875  platform.pk8
+9837de028f460c35cc8d3fa45f14eecce30f6fbfe4b93d399aef1acb80c20d14  platform.x509.pem
+SUMS
+  mkdir -p $KEY
+  mv "$tmp"/platform.* $KEY/
+  rmdir "$tmp"
+fi
+
 rm -rf build && mkdir -p build/classes
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A assets -o build/base.apk
 find src -name '*.java' >build/sources.txt
@@ -39,7 +57,18 @@ find build/classes -name '*.class' >build/classes.txt
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android \
   -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Rahmen 2>/dev/null
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --out build/rahmen.apk build/aligned.apk
-ls -l build/rahmen.apk
+
+# Hilfs-App für die Hintergrundbeleuchtung
+mkdir -p build/licht/classes
+"$BT/aapt2" link -I "$JAR" --manifest licht/AndroidManifest.xml -o build/licht/base.apk
+find licht/src -name '*.java' >build/licht/sources.txt
+javac -nowarn --release 11 -classpath "$JAR" -d build/licht/classes @build/licht/sources.txt
+find build/licht/classes -name '*.class' >build/licht/classes.txt
+"$BT/d8" --min-api 25 --lib "$JAR" --output build/licht @build/licht/classes.txt
+(cd build/licht && zip -qj base.apk classes.dex)
+"$BT/zipalign" -f 4 build/licht/base.apk build/licht/aligned.apk
+"$BT/apksigner" sign --key $KEY/platform.pk8 --cert $KEY/platform.x509.pem --out build/licht.apk build/licht/aligned.apk
+ls -l build/rahmen.apk build/licht.apk
 
 if [ "${1:-}" = install ]; then
   target=(-d)
@@ -47,6 +76,7 @@ if [ "${1:-}" = install ]; then
     adb connect "$2:5555"
     target=(-s "$2:5555")
   fi
+  adb "${target[@]}" install -r build/licht.apk
   adb "${target[@]}" install -r -g build/rahmen.apk
   adb "${target[@]}" shell am start -n $APP/.MainActivity
 fi

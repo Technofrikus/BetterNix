@@ -3,6 +3,7 @@ package de.technofrikus.rahmen;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -19,21 +20,23 @@ final class Overview extends FrameLayout {
         void onPicked(int index);
     }
 
-    private static final int COLS = 5;
-    private static final int ROWS = 3;
-    private static final int PAGE = COLS * ROWS;
-    private static final int CELL_W = 1920 / COLS;
-    private static final int CELL_H = 1080 / ROWS;
+    /** Quer 5 mal 3 Kacheln, hochkant 3 mal 5. */
+    private static final int PAGE = 15;
+    private static final int FOOTER_H = 60;
     private static final int GAP = 10;
 
     private final ImageView[] cells = new ImageView[PAGE];
     private final TextView[] captions = new TextView[PAGE];
+    private final TextView footer;
     private final Handler ui;
     private final Handler loader;
     private final Listener listener;
     private final Thumbs thumbs;
+    private int cols;
     private List<File> files;
     private List<String> labels;
+    private List<Boolean> dimmed;
+    private String help;
     private int selected;
     private int page;
     private volatile int request;
@@ -50,10 +53,7 @@ final class Overview extends FrameLayout {
             cell.setScaleType(ImageView.ScaleType.CENTER_CROP);
             cell.setCropToPadding(true);
             cell.setPadding(GAP, GAP, GAP, GAP);
-            LayoutParams lp = new LayoutParams(CELL_W, CELL_H);
-            lp.leftMargin = i % COLS * CELL_W;
-            lp.topMargin = i / COLS * CELL_H;
-            addView(cell, lp);
+            addView(cell);
             cells[i] = cell;
             TextView caption = new TextView(context);
             caption.setTextColor(Color.WHITE);
@@ -61,23 +61,48 @@ final class Overview extends FrameLayout {
             caption.setBackgroundColor(0xB0000000);
             caption.setPadding(16, 10, 16, 10);
             caption.setMaxLines(2);
-            LayoutParams under = new LayoutParams(CELL_W - 2 * GAP, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-            under.leftMargin = i % COLS * CELL_W + GAP;
-            under.bottomMargin = (ROWS - 1 - i / COLS) * CELL_H + GAP;
-            addView(caption, under);
+            addView(caption);
             captions[i] = caption;
         }
+        footer = new TextView(context);
+        footer.setTextColor(0xFFCCCCCC);
+        footer.setTextSize(24);
+        footer.setGravity(Gravity.CENTER);
+        addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, FOOTER_H, Gravity.BOTTOM));
         setVisibility(GONE);
+    }
+
+    /** Verteilt die Kacheln auf einen Bildschirm dieser Größe. */
+    void arrange(int width, int height) {
+        cols = width > height ? 5 : 3;
+        int rows = PAGE / cols;
+        int cellWidth = width / cols;
+        int cellHeight = (height - FOOTER_H) / rows;
+        for (int i = 0; i < PAGE; i++) {
+            LayoutParams lp = new LayoutParams(cellWidth, cellHeight);
+            lp.leftMargin = i % cols * cellWidth;
+            lp.topMargin = i / cols * cellHeight;
+            cells[i].setLayoutParams(lp);
+            LayoutParams under = new LayoutParams(cellWidth - 2 * GAP, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+            under.leftMargin = lp.leftMargin + GAP;
+            under.bottomMargin = FOOTER_H + (rows - 1 - i / cols) * cellHeight + GAP;
+            captions[i].setLayoutParams(under);
+        }
     }
 
     boolean isOpen() {
         return getVisibility() == VISIBLE;
     }
 
-    /** labels darf null sein; ohne Titelbild (null in files) bleibt die Kachel dunkel. */
-    void open(List<File> files, List<String> labels, int index) {
+    /**
+     * labels und dimmed (abgedunkelte Kacheln) dürfen null sein; ohne Titelbild (null in files) bleibt die Kachel dunkel.
+     * help steht unter dem Raster.
+     */
+    void open(List<File> files, List<String> labels, List<Boolean> dimmed, String help, int index) {
         this.files = files;
         this.labels = labels;
+        this.dimmed = dimmed;
+        this.help = help;
         page = -1;
         setVisibility(VISIBLE);
         bringToFront();
@@ -105,10 +130,10 @@ final class Overview extends FrameLayout {
                 select(selected - 1);
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                select(selected + COLS);
+                select(selected + cols);
                 break;
             case KeyEvent.KEYCODE_DPAD_UP:
-                select(selected - COLS);
+                select(selected - cols);
                 break;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -127,17 +152,28 @@ final class Overview extends FrameLayout {
         for (int i = 0; i < PAGE; i++) {
             cells[i].setBackgroundColor(page * PAGE + i == selected ? 0xFFFFB300 : Color.TRANSPARENT);
         }
+        footer.setText((selected + 1) + " von " + files.size() + "   |   " + help);
     }
 
-    private void loadPage() {
-        int id = ++request;
+    private void showLabels() {
         for (int i = 0; i < PAGE; i++) {
-            ImageView cell = cells[i];
-            cell.setImageDrawable(null);
             int index = page * PAGE + i;
             boolean labeled = labels != null && index < files.size();
             captions[i].setVisibility(labeled ? VISIBLE : GONE);
             captions[i].setText(labeled ? labels.get(index) : "");
+            boolean pale = dimmed != null && index < files.size() && dimmed.get(index);
+            cells[i].setColorFilter(pale ? 0xB8000000 : Color.TRANSPARENT);
+        }
+    }
+
+    private void loadPage() {
+        int id = ++request;
+        showLabels();
+        for (int i = 0; i < PAGE; i++) {
+            ImageView cell = cells[i];
+            int index = page * PAGE + i;
+            // Dunkle Fläche, bis das Bild da ist, sonst wäre die markierte Kachel ganz gelb
+            cell.setImageDrawable(index < files.size() ? new ColorDrawable(0xFF242424) : null);
             if (index >= files.size()) {
                 continue;
             }
