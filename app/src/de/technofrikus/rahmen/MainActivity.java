@@ -71,7 +71,8 @@ public class MainActivity extends Activity {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT};
     /** Feste Lagen zu den Auswahlwerten von Settings.Key.TURN ab 1. */
     private static final int[] FIXED_TURNS = {0, 3, 1};
-    private static final int TILT_US = 500_000;
+    /** Schneller als alle 30 ms liefert der Treiber nicht. Für die Lage reichte weniger, fürs Klopfen nicht. */
+    private static final int SENSOR_US = 20_000;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
@@ -80,13 +81,21 @@ public class MainActivity extends Activity {
     private final Runnable hideHint = () -> this.hint.setVisibility(View.GONE);
     private final Runnable closeQr = this::closeQr;
     private final Runnable applyBacklight = this::applyBacklight;
-    private final SensorEventListener tiltListener = new SensorEventListener() {
+    private final Knock knock = new Knock();
+    private final SensorEventListener sensorListener = new SensorEventListener() {
         @Override
         public void onSensorChanged(SensorEvent event) {
             if (tilt.feed(event.values[0], event.values[1], SystemClock.elapsedRealtime())) {
                 Log.i(TAG, "Lage: " + tilt.turn());
                 settings.setLastTurn(tilt.turn());
                 applyTurn();
+            }
+            boolean knocked = knock.feed(event.values[0], event.values[1], event.values[2], event.timestamp / 1_000_000);
+            if (!knock.summary().isEmpty()) {
+                Log.i(TAG, "Klopfen: " + knock.summary() + (knocked ? ", erkannt" : ", verworfen"));
+            }
+            if (knocked) {
+                onKnock();
             }
         }
 
@@ -304,7 +313,7 @@ public class MainActivity extends Activity {
         visible = true;
         power.key();
         SensorManager sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
-        sensors.registerListener(tiltListener, sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), TILT_US);
+        sensors.registerListener(sensorListener, sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SENSOR_US);
         applyBrightness();
         show(deck.current() == null ? 1 : 0);
     }
@@ -312,7 +321,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         visible = false;
-        ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(tiltListener);
+        ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(sensorListener);
         ui.removeCallbacks(advance);
         super.onPause();
     }
@@ -408,6 +417,15 @@ public class MainActivity extends Activity {
             onSlideshowKey(code, ok);
         }
         return true;
+    }
+
+    /** Zweimal Klopfen zeigt das nächste Bild. Weckt nicht, sonst ginge nachts bei jedem Stoß das Licht an. */
+    private void onKnock() {
+        if (power.isAsleep() || overlayOpen()) {
+            return;
+        }
+        power.key();
+        show(1);
     }
 
     private void onSlideshowKey(int code, boolean ok) {

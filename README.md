@@ -15,6 +15,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
 - Alte Nixplay-Fotos sind als Alben wiederhergestellt
 - Quer und hochkant, der Rahmen erkennt seine Lage selbst
+- Zweimal aufs Gehäuse klopfen zeigt das nächste Bild
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
 - Eigenes Startlogo und eigene Bootanimation, danach öffnet sich eine Blende auf das erste Foto
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
@@ -137,6 +138,7 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `Power.java` | Wann der Bildschirm dunkel ist |
 | `MotionSensor.java` | Bewegungsmelder |
 | `Tilt.java` | Lageerkennung: quer oder hochkant |
+| `Knock.java` | Erkennt zweimal Klopfen am Lagesensor |
 | `Backlight.java` | Verbindung zur Hilfs-App in `app/licht/` |
 | `Clock.java` | Uhrzeit im schwarzen Langloch |
 | `Daylight.java` | Sonnenstand, Nachtzeiten, Saison |
@@ -149,7 +151,7 @@ Voraussetzungen (Homebrew): `openjdk@17`, `android-commandlinetools`,
 | `ICloudAlbum.java` | Liest ein geteiltes iCloud-Album über seinen Link |
 | `WifiAdb.java` | Schalter für ADB über WLAN |
 
-`app/test.sh` prüft Reihenfolge, Collagen, Zeitlogik und QR-Code am Mac, ohne Rahmen.
+`app/test.sh` prüft Reihenfolge, Collagen, Zeitlogik, Lage- und Klopferkennung und QR-Code am Mac, ohne Rahmen.
 
 ### Vollbild und Collagen
 
@@ -250,6 +252,16 @@ sonst gilt die EXIF-Drehung.
 - Eine neue Lage gilt nach gut einer Sekunde. Im Dunkeln dreht die Anzeige erst beim Wecken
 - Hochkant stehen Collagen in Zeilen statt Spalten, die Übersicht hat 3 mal 5 statt 5 mal 3 Kacheln
 - Der Sensor wird selbst ausgewertet: Er meldet auf dem Standfuß -25° Neigung, darunter gibt Androids Erkennung auf
+
+### Klopfen
+
+- Zweimal aufs Gehäuse klopfen zeigt das nächste Bild, nicht bei offenem Menü oder dunklem Bildschirm. Klopfen weckt
+  nicht, sonst ginge nachts bei jedem Stoß das Licht an
+- Das Bild wechselt gut eine halbe Sekunde danach: Erst wenn Ruhe ist, steht fest, dass niemand am Rahmen hantiert
+- Der Lagesensor (Bosch BMA2xx) liefert höchstens alle 30 ms einen Wert, egal was man anfordert. Das reicht, weil der
+  Rahmen nachschwingt. Zweimal und dreimal Klopfen lassen sich deshalb aber nicht sicher unterscheiden
+- Schwelle: `MIN_JUMP` in `Knock.java`. Der Test prüft an einer Aufnahme vom Rahmen (`app/test/klopfen.csv`).
+  Mitlesen: `adb logcat -s Rahmen`, Zeilen mit „Klopfen“
 
 ### Helligkeit und Abschalten
 
