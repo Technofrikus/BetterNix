@@ -95,8 +95,8 @@ aus nicht erreichbar.
 
 Beide sind deaktiviert, aber nicht gelöscht. Danach war kein Netzwerkport mehr offen.
 
-- Fotos: `/data/data/com.kitesystems.nix.frame/files/trash/<id>`, 2369 Dateien ohne Endung,
-  in der Datenbank als gelöscht markiert
+- Fotos: lagen in `/data/data/com.kitesystems.nix.frame/files/trash/<id>`, 2366 Fotos und 3 Videos ohne Endung.
+  Am 28.12.2026 gelöscht, um 1,3 GB freizumachen. Alle sind im Backup geprüft vorhanden (`userdata` ist f2fs)
 - Drehung: nicht in den Fotos (kein EXIF), sondern in `databases/NixDatabase.db`,
   Tabelle `photo`, Spalten `lookup` (= Dateiname) und `rotation` (0/90/180/270)
 
@@ -208,7 +208,8 @@ Passwort, deshalb nicht ins Git. Vom Mac aus geht es auch, danach App neu starte
 Kopiert die Fotos aus dem Papierkorb von Nixplay nach `/sdcard/Rahmen/alben/nixplay-<Nummer>/`, je Playlist ein Album,
 dazu „Nixplay ohne Album“. Ausgeführt am 28.12.2026. Der iCloud-Abgleich fasst diese Ordner nicht an, er löscht nur Ordner mit
 12-stelliger Kennung. Drei Videos fehlen. Bei rund 280 Fotos ist das Aufnahmedatum unbekannt, dort gilt das Datum
-des Hochladens. Die Originale liegen weiter bei Nixplay und belegen noch einmal 1,3 GB.
+des Hochladens. Die Originale bei Nixplay sind inzwischen gelöscht, das
+Skript läuft also nur noch nach dem Zurückspielen des Backups.
 
 Eigene Bilder ohne iCloud hinzufügen:
 
