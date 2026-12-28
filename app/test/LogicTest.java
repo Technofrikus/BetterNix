@@ -98,16 +98,24 @@ public class LogicTest {
 
     static void days() {
         java.time.LocalDate start = java.time.LocalDate.of(1999, 12, 1);
-        int first = Days.number("19991201-120000_0123456789abcdef.jpg");
+        long first = Days.time("19991201-000000_0123456789abcdef.jpg");
         for (int i = 0; i < 12000; i++) {
             String date = start.plusDays(i).toString().replace("-", "");
-            check(Days.number(date + "-235959_0123456789abcdef_r90.jpg") == first + i, "Tag " + date);
+            check(Days.time(date + "-235959_0123456789abcdef_r90.jpg") == first + i * 86400L + 86399, "Tag " + date);
         }
-        check(Days.number("IMG_1234.jpg") == Days.UNKNOWN, "ohne Datum");
-        check(Days.distance(10, 10, 0) == 0 && Days.distance(10, 11, 0) == -1, "selber Tag");
-        check(Days.distance(10, 7, 3) == 3 && Days.distance(10, 13, 3) == 3 && Days.distance(10, 14, 3) == -1, "± 3");
+        long noon = first + 12 * 3600;
+        check(Days.time("19991201-123456_0123456789abcdef.jpg") == noon + 34 * 60 + 56, "Uhrzeit");
+        check(Days.time("IMG_1234.jpg") == Days.UNKNOWN, "ohne Datum");
+        check(Days.distance(noon, noon + 300, 0) == 300 && Days.distance(noon + 300, noon, 0) == 300, "5 Minuten");
+        check(Days.distance(first, first + 86399, 0) == 86399 && Days.distance(first, first - 1, 0) == -1, "selber Tag");
+        check(Days.distance(first, first - 100, 1) == 100, "über Mitternacht");
+        check(Days.distance(noon, first + 4 * 86400 - 1, 3) > 0 && Days.distance(noon, first + 4 * 86400, 3) == -1, "± 3");
+        check(Days.distance(noon, noon + 59, 0) > 86399 && Days.distance(noon, noon + 60, 0) == 60, "Serie");
+        check(Days.burst(noon, noon - 59) && !Days.burst(noon, noon + 60), "Serie erkannt");
+        check(!Days.burst(Days.UNKNOWN, Days.UNKNOWN), "Serie ohne Datum");
+        check(Days.distance(first, first + 366 * 86400L - 1, 365) > 0, "ein Jahr");
         check(Days.distance(Days.UNKNOWN, Days.UNKNOWN, 365) == -1, "unbekannt");
-        check(Days.distance(Days.UNKNOWN, 5, Days.ANY) == 0, "egal");
+        check(Days.distance(Days.UNKNOWN, noon, Days.ANY) == 0, "egal");
     }
 
     public static void main(String[] args) throws Exception {

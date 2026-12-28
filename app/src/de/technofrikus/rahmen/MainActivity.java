@@ -999,11 +999,11 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Abstand in Tagen zu photo, negativ: zu weit weg für eine gemeinsame Collage. */
+    /** Zeitlicher Abstand zu photo, negativ: zu weit weg für eine gemeinsame Collage. */
     private ToIntFunction<File> near(File photo) {
-        int day = Days.number(photo.getName());
+        long time = Days.time(photo.getName());
         int allowed = settings.daysApart();
-        return other -> other.equals(photo) ? 0 : Days.distance(day, Days.number(other.getName()), allowed);
+        return other -> other.equals(photo) ? 0 : Days.distance(time, Days.time(other.getName()), allowed);
     }
 
     /** Ein Foto nach dem anderen, damit die Übersicht dazwischen ihre Bilder laden kann. */
