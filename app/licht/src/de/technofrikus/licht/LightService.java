@@ -17,8 +17,9 @@ import java.io.IOException;
 import java.util.Arrays;
 
 /**
- * Stellt die Hintergrundbeleuchtung auf 0 (ganz aus) bis 255. Kann bewusst nur das, denn der Dienst
- * hat Systemrechte. Nachrichten: what = 1, arg1 = Stufe; what = 2, arg1 = Stufe für den nächsten Start.
+ * Stellt die Hintergrundbeleuchtung auf 0 (ganz aus) bis 255 und merkt sich Stufe und Lage für den nächsten Start.
+ * Kann bewusst nur das, denn der Dienst hat Systemrechte. Nachrichten: what = 1, arg1 = Stufe; what = 2, arg1 = Stufe
+ * für den nächsten Start; what = 3, arg1 = Lage für den nächsten Start (0 bis 3 Vierteldrehungen).
  */
 public final class LightService extends Service {
     private static final String TAG = "Rahmen";
@@ -26,8 +27,11 @@ public final class LightService extends Service {
     private static final String FILE = "/sys/class/backlight/backlight/brightness";
     private static final int SET = 1;
     private static final int REMEMBER = 2;
+    private static final int REMEMBER_TURN = 3;
     /** Liest /system/etc/init/rahmen.rc beim Einschalten. */
     private static final String PROPERTY = "persist.sys.rahmen.licht";
+    /** Danach wählt /system/etc/init/bootanim.rc die Bootanimation aus. */
+    private static final String TURN_PROPERTY = "persist.sys.rahmen.lage";
     /** Verschwindet die Rahmen-App, soll niemand vor einem dunklen Bildschirm stehen. */
     private static final int FALLBACK = 60;
     private static final int VISIBLE = 10;
@@ -43,6 +47,8 @@ public final class LightService extends Service {
                 set(Math.max(0, Math.min(255, message.arg1)));
             } else if (message.what == REMEMBER) {
                 remember(Math.max(1, Math.min(255, message.arg1)));
+            } else if (message.what == REMEMBER_TURN) {
+                rememberTurn(message.arg1 & 3);
             }
         }
     });
@@ -63,13 +69,25 @@ public final class LightService extends Service {
     /** Für die Zeit vor dem Start der Rahmen-App: erst gilt die Property, dann Androids eigene Helligkeit. */
     private void remember(int level) {
         try {
-            Class.forName("android.os.SystemProperties").getMethod("set", String.class, String.class)
-                    .invoke(null, PROPERTY, String.valueOf(level));
+            setProperty(PROPERTY, level);
             Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.max(VISIBLE, level));
             Log.i(TAG, "Beleuchtung beim Start: " + level);
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.w(TAG, "Startbeleuchtung nicht gespeichert: " + e);
         }
+    }
+
+    private static void rememberTurn(int turn) {
+        try {
+            setProperty(TURN_PROPERTY, turn);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "Lage nicht gespeichert: " + e);
+        }
+    }
+
+    private static void setProperty(String name, int value) throws ReflectiveOperationException {
+        Class.forName("android.os.SystemProperties").getMethod("set", String.class, String.class)
+                .invoke(null, name, String.valueOf(value));
     }
 
     private static int current() {

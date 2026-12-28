@@ -173,7 +173,10 @@ public class MainActivity extends Activity {
 
         createViews();
         power = new Power(ui, settings, this::onPowerChanged, this::onTick);
-        backlight = new Backlight(this, this::applyBrightness);
+        backlight = new Backlight(this, () -> {
+            applyBrightness();
+            backlight.rememberTurn(wantedTurn());
+        });
         applySettings();
         rebuild();
         prepareThumbs();
@@ -233,7 +236,8 @@ public class MainActivity extends Activity {
         root.addView(hint, hintLp);
         root.addView(curtain);
         setContentView(root);
-        iris = new Iris(root, ui, () -> ui.postDelayed(this::renewBacklight, UNLOCKED_MS));
+        iris = new Iris(root, ui, this::applyTurn,
+                () -> root.getWidth() == screen.x && root.getHeight() == screen.y, () -> ui.postDelayed(this::renewBacklight, UNLOCKED_MS));
         measureScreen();
     }
 
@@ -244,16 +248,27 @@ public class MainActivity extends Activity {
         if (power.isAsleep()) {
             return;
         }
-        int fixed = settings.get(Settings.Key.TURN);
-        int wanted = ORIENTATIONS[fixed == 0 ? tilt.turn() : FIXED_TURNS[fixed - 1]];
-        if (getRequestedOrientation() != wanted) {
-            setRequestedOrientation(wanted);
+        int turn = wantedTurn();
+        backlight.rememberTurn(turn);
+        if (iris.isWaiting()) {
+            screenChanged(); // gedreht wird nach der Bootanimation, das erste Bild soll trotzdem schon passen
+        } else if (getRequestedOrientation() != ORIENTATIONS[turn]) {
+            setRequestedOrientation(ORIENTATIONS[turn]);
         }
+    }
+
+    private int wantedTurn() {
+        int fixed = settings.get(Settings.Key.TURN);
+        return fixed == 0 ? tilt.turn() : FIXED_TURNS[fixed - 1];
     }
 
     private boolean measureScreen() {
         Point before = new Point(screen);
         getWindowManager().getDefaultDisplay().getRealSize(screen);
+        boolean upright = wantedTurn() % 2 == 1;
+        if (iris.isWaiting() && upright != screen.y > screen.x) {
+            screen.set(screen.y, screen.x);
+        }
         if (screen.equals(before)) {
             return false;
         }
@@ -265,6 +280,10 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        screenChanged();
+    }
+
+    private void screenChanged() {
         if (measureScreen()) {
             Log.i(TAG, "Bildschirm: " + screen.x + " x " + screen.y);
             deck.separate(); // dieselben Fotos passen jetzt vielleicht nicht mehr zusammen

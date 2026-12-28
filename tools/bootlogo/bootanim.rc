@@ -17,5 +17,16 @@ service rahmenanim /system/bin/bootanimation
     oneshot
     writepid /dev/stune/top-app/tasks
 
+# Steht der Rahmen gedreht, kommt die Animation aus /oem/media, dort sucht bootanimation zuerst. Die Lage merkt sich die
+# Hilfs-App app/licht. Diese Blöcke müssen vor dem Start stehen.
+on property:init.svc.bootanim=running && property:persist.sys.rahmen.lage=1
+    mount none /system/media/rahmen/1 /oem bind
+
+on property:init.svc.bootanim=running && property:persist.sys.rahmen.lage=2
+    mount none /system/media/rahmen/2 /oem bind
+
+on property:init.svc.bootanim=running && property:persist.sys.rahmen.lage=3
+    mount none /system/media/rahmen/3 /oem bind
+
 on property:init.svc.bootanim=running
     start rahmenanim

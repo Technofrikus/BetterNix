@@ -3,9 +3,12 @@
 
 Aufruf: python3 tools/bootlogo/bauen.py, dann die angezeigte Adresse in einem Browser öffnen.
 Der Browser zeichnet die Bilder und schickt sie zurück, danach beendet sich das Skript.
+Daneben entstehen bootanimation-1.zip bis -3.zip, um je eine Vierteldrehung weiter im Uhrzeigersinn, für den
+hochkant oder auf dem Kopf stehenden Rahmen. Nur diese neu bauen: bauen.py --drehen
 Braucht ImageMagick (magick).
 """
-import json, subprocess, zipfile
+import json, re, subprocess, sys, zipfile
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -69,6 +72,38 @@ def grau(png):
                           input=png, stdout=subprocess.PIPE, check=True).stdout
 
 
+def drehen():
+    with zipfile.ZipFile(ZIEL) as z:
+        quelle = [(name, z.read(name)) for name in z.namelist()]
+    px = int(quelle[0][1].split()[0])
+
+    def rand(zeile, n):
+        b, h, x, y = map(int, re.fullmatch(r"(\d+)x(\d+)\+(\d+)\+(\d+)", zeile).groups())
+        for _ in range(n):
+            b, h, x, y = h, b, px - y - h, x
+        return f"{b}x{h}+{x}+{y}\n"
+
+    def datei(name, daten, n):
+        if name.endswith(".png"):
+            return subprocess.run(["magick", "png:-", "-rotate", str(90 * n), "+repage", "-strip",
+                                   "-define", "png:color-type=0", "-define", "png:bit-depth=8", "png:-"],
+                                  input=daten, stdout=subprocess.PIPE, check=True).stdout
+        if name.endswith("trim.txt"):
+            return "".join(rand(zeile, n) for zeile in daten.decode().split()).encode()
+        return daten
+
+    for n in (1, 2, 3):
+        with ThreadPoolExecutor() as pool:
+            neu = list(pool.map(lambda q: datei(*q, n), quelle))
+        with zipfile.ZipFile(ORT / f"bootanimation-{n}.zip", "w", zipfile.ZIP_STORED) as z:
+            for (name, _), daten in zip(quelle, neu):
+                z.writestr(name, daten)
+
+
+if "--drehen" in sys.argv:
+    drehen()
+    sys.exit()
+
 print(f"Bitte öffnen: http://127.0.0.1:{PORT}/", flush=True)
 server = HTTPServer(("127.0.0.1", PORT), Seite)
 while info is None:
@@ -88,3 +123,4 @@ with zipfile.ZipFile(ZIEL, "w", zipfile.ZIP_STORED) as z:   # Android verlangt u
             x, y, b, h = info["rand"][teil]
             z.writestr(f"part{i}/trim.txt", f"{b}x{h}+{x}+{y}\n" * info["teile"][teil])
 print(f"{ZIEL}: {len(bilder)} Bilder, {ZIEL.stat().st_size // 1024} KB")
+drehen()

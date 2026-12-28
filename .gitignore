@@ -9,3 +9,6 @@ app/debug.keystore
 # Album-Links sind wie Passwörter
 alben.txt
 __pycache__/
+
+# Baut tools/bootlogo/bauen.py --drehen
+tools/bootlogo/bootanimation-[123].zip

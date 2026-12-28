@@ -14,6 +14,7 @@ import android.util.Log;
 final class Backlight implements ServiceConnection {
     private static final int SET = 1;
     private static final int REMEMBER = 2;
+    private static final int REMEMBER_TURN = 3;
 
     private final Context context;
     private final Runnable onChange;
@@ -46,6 +47,11 @@ final class Backlight implements ServiceConnection {
     /** Mit dieser Stufe (1 bis 255) startet der Rahmen beim nächsten Einschalten. */
     void remember(int level) {
         send(REMEMBER, level);
+    }
+
+    /** In dieser Lage (Vierteldrehungen wie Tilt.turn()) zeigt der Rahmen die nächste Bootanimation. */
+    void rememberTurn(int turn) {
+        send(REMEMBER_TURN, turn);
     }
 
     private void send(int what, int level) {
