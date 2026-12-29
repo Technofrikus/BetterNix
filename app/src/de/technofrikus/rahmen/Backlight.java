@@ -15,6 +15,7 @@ final class Backlight implements ServiceConnection {
     private static final int SET = 1;
     private static final int REMEMBER = 2;
     private static final int REMEMBER_TURN = 3;
+    private static final int DISPLAY = 4;
 
     private final Context context;
     private final Runnable onChange;
@@ -42,6 +43,10 @@ final class Backlight implements ServiceConnection {
     /** 0 (ganz aus) bis 255. */
     void set(int level) {
         send(SET, level);
+    }
+
+    void display(boolean on) {
+        send(DISPLAY, on ? 1 : 0);
     }
 
     /** Mit dieser Stufe (1 bis 255) startet der Rahmen beim nächsten Einschalten. */

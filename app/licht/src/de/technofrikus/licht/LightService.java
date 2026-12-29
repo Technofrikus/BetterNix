@@ -7,6 +7,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -19,7 +21,8 @@ import java.util.Arrays;
 /**
  * Stellt die Hintergrundbeleuchtung auf 0 (ganz aus) bis 255 und merkt sich Stufe und Lage für den nächsten Start.
  * Kann bewusst nur das, denn der Dienst hat Systemrechte. Nachrichten: what = 1, arg1 = Stufe; what = 2, arg1 = Stufe
- * für den nächsten Start; what = 3, arg1 = Lage für den nächsten Start (0 bis 3 Vierteldrehungen).
+ * für den nächsten Start; what = 3, arg1 = Lage für den nächsten Start (0 bis 3 Vierteldrehungen);
+ * what = 4, arg1 = Android-Display aus (0) oder an (1).
  */
 public final class LightService extends Service {
     private static final String TAG = "Rahmen";
@@ -28,6 +31,7 @@ public final class LightService extends Service {
     private static final int SET = 1;
     private static final int REMEMBER = 2;
     private static final int REMEMBER_TURN = 3;
+    private static final int DISPLAY = 4;
     /** Liest /system/etc/init/rahmen.rc beim Einschalten. */
     private static final String PROPERTY = "persist.sys.rahmen.licht";
     /** Danach wählt /system/etc/init/bootanim.rc die Bootanimation aus. */
@@ -49,6 +53,8 @@ public final class LightService extends Service {
                 remember(Math.max(1, Math.min(255, message.arg1)));
             } else if (message.what == REMEMBER_TURN) {
                 rememberTurn(message.arg1 & 3);
+            } else if (message.what == DISPLAY) {
+                display(message.arg1 == 1);
             }
         }
     });
@@ -88,6 +94,19 @@ public final class LightService extends Service {
     private static void setProperty(String name, int value) throws ReflectiveOperationException {
         Class.forName("android.os.SystemProperties").getMethod("set", String.class, String.class)
                 .invoke(null, name, String.valueOf(value));
+    }
+
+    /** Versteckte System-API des Rahmens (Android 7.1). Bei Fehler bleibt die bisherige Abdunklung. */
+    private void display(boolean on) {
+        PowerManager power = getSystemService(PowerManager.class);
+        try {
+            if (power.isInteractive() != on) {
+                PowerManager.class.getMethod(on ? "wakeUp" : "goToSleep", long.class)
+                        .invoke(power, SystemClock.uptimeMillis());
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "Display nicht schaltbar: " + e);
+        }
     }
 
     private static int current() {

@@ -829,7 +829,13 @@ public class MainActivity extends Activity {
         if (asleep) {
             hint.setVisibility(View.GONE);
             closeOverlays();
+            if (visible) {
+                applyBacklight();
+                backlight.display(false);
+            }
         } else {
+            // Bewegung und Ende der Nachtruhe kommen auch bei pausierter Activity.
+            backlight.display(true);
             applySettings();
         }
     }
