@@ -149,8 +149,8 @@ public class MainActivity extends Activity {
     /** Deckkraft des Schwarz über allem, 0 bis 255. */
     private int shading;
     private boolean visible;
-    /** Wann das aktuelle Bild kam, in SystemClock.elapsedRealtime. */
-    private long shownAt;
+    /** Bereits sichtbare Zeit des aktuellen Bildes. */
+    private final DisplayTime displayTime = new DisplayTime();
     /** Die Hilfs-App hat die Beleuchtung unter das gestellt, was Android kennt. */
     private boolean lowered;
     private boolean wifiAdb;
@@ -327,7 +327,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         visible = false;
         ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(sensorListener);
-        ui.removeCallbacks(advance);
+        schedule();
         super.onPause();
     }
 
@@ -838,6 +838,7 @@ public class MainActivity extends Activity {
             backlight.display(true);
             applySettings();
         }
+        schedule();
     }
 
     private void onTick() {
@@ -855,7 +856,7 @@ public class MainActivity extends Activity {
                 setView(Library.ALL);
             }
             if (settings.isDaily()) { // das neue Bild kommt morgens, nicht 24 Stunden nach dem letzten Tastendruck
-                shownAt = SystemClock.elapsedRealtime() - settings.intervalMs();
+                displayTime.due(settings.intervalMs(), SystemClock.elapsedRealtime());
                 schedule();
             }
         }
@@ -1043,8 +1044,11 @@ public class MainActivity extends Activity {
 
     private void schedule() {
         ui.removeCallbacks(advance);
-        if (visible && !paused && !power.isAsleep() && !overlayOpen()) {
-            long left = shownAt + settings.intervalMs() - SystemClock.elapsedRealtime();
+        boolean active = visible && !paused && !power.isAsleep() && !overlayOpen();
+        long now = SystemClock.elapsedRealtime();
+        displayTime.running(active, now);
+        if (active) {
+            long left = displayTime.remaining(settings.intervalMs(), now);
             ui.postDelayed(advance, Math.max(OVERDUE_MS, left));
         }
     }
@@ -1100,10 +1104,13 @@ public class MainActivity extends Activity {
                 for (int i = result.files.size() - 1; i >= 0; i--) { // das Foto vom Stapel zuletzt
                     seen.add(result.files.get(i).getName());
                 }
+                boolean samePhotos = shownFiles.equals(result.files);
                 shownFiles = result.files;
                 shownPlaces = result.places;
                 fadeTo(result.bitmap);
-                shownAt = SystemClock.elapsedRealtime();
+                if (step != 0 || !samePhotos) {
+                    displayTime.reset(SystemClock.elapsedRealtime());
+                }
                 schedule();
                 if (mode != Collage.WHOLE) {
                     List<File> next = deck.upcoming(1, photo -> 0);

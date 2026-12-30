@@ -243,8 +243,8 @@ sonst gilt die EXIF-Drehung.
 
 - „Eingeschaltete Alben“ mischt alle Alben, die in der Albumauswahl auf „an“ stehen oder gerade Saison haben.
   Ausgeschaltete sind dort abgedunkelt. Wer ein Album umschaltet, bekommt danach wieder diese Mischung
-- Bildwechsel von 10 Sekunden bis 1 Tag. Bei „1 Tag“ kommt das neue Bild morgens um 4 Uhr. Die Zeit läuft weiter,
-  während der Bildschirm dunkel ist
+- Bildwechsel von 10 Sekunden bis 1 Tag. Die Anzeigezeit pausiert bei dunklem Bildschirm, geöffnetem Menü oder
+  pausierter Diashow und läuft danach weiter. Bei „1 Tag“ kommt das neue Bild morgens um 4 Uhr
 - Jeden Morgen um 4 Uhr geht es zurück auf „Eingeschaltete Alben“, nach einem Neustart ebenso
 - Pro Durchlauf kommt jedes Bild einmal, erst danach wird neu gemischt. Der Rahmen merkt sich die gezeigten Bilder auch
   über einen Neustart (`gezeigt.txt` im App-Speicher), nach dem Einschalten geht es mit dem nächsten weiter. Bilder aus

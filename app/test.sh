@@ -6,7 +6,8 @@ export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/C
 out=build/test
 rm -rf $out && mkdir -p $out
 src=src/de/technofrikus/rahmen
-"$JAVA_HOME/bin/javac" -d $out test/{LogicTest,LayoutTest,TiltTest,KnockTest}.java $src/{Deck,Seen,Days,Daylight,Qr,Layout,Tilt,Knock}.java
+"$JAVA_HOME/bin/javac" -d $out test/{LogicTest,LayoutTest,TiltTest,KnockTest,DisplayTimeTest}.java $src/{Deck,Seen,Days,Daylight,Qr,Layout,Tilt,Knock,DisplayTime}.java
+"$JAVA_HOME/bin/java" -cp $out de.technofrikus.rahmen.DisplayTimeTest
 "$JAVA_HOME/bin/java" -cp $out de.technofrikus.rahmen.LayoutTest
 "$JAVA_HOME/bin/java" -cp $out de.technofrikus.rahmen.TiltTest
 "$JAVA_HOME/bin/java" -cp $out de.technofrikus.rahmen.KnockTest test/klopfen.csv
