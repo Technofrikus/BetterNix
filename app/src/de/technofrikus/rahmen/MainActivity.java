@@ -34,6 +34,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.text.DateFormatSymbols;
@@ -602,7 +604,8 @@ public class MainActivity extends Activity {
                 () -> settings.isOn(Settings.Key.ADB) ? "WLAN-ADB an" : ip() == 0 ? "kein WLAN" : "verbunden",
                 this::openNetwork));
         menu.open("Einstellungen", rows, () -> library.title(view) + ": " + count(deck.size()) + "   |   " + network()
-                + "\n" + sync.status() + "\n" + power.sensorStatus(), this::closeOverlays, selected);
+                + "\n" + sync.status() + "\n" + power.sensorStatus()
+                + "\n" + currentBrightness(), this::closeOverlays, selected);
         schedule();
     }
 
@@ -635,6 +638,22 @@ public class MainActivity extends Activity {
         String night = settings.get(Settings.Key.NIGHT_FROM) == 0 ? "" : "nachts ab " + settings.text(Settings.Key.NIGHT_FROM);
         String both = idle + (idle.isEmpty() || night.isEmpty() ? "" : ", ") + night;
         return both.isEmpty() ? "nie" : both;
+    }
+
+    /** Tatsächlich vom Treiber gemeldete Beleuchtung, nicht der gewünschte Dämmerungswert. */
+    private String currentBrightness() {
+        String base = "/sys/class/backlight/backlight/";
+        for (String file : new String[]{"actual_brightness", "brightness"}) {
+            try (BufferedReader in = new BufferedReader(new FileReader(base + file))) {
+                int level = Integer.parseInt(in.readLine().trim());
+                if (level >= 0 && level <= 255) {
+                    return "Bildschirmhelligkeit aktuell: " + Math.round(level * 100f / 255) + " %";
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // Manche Treiber bieten actual_brightness nicht an oder erlauben keinen Zugriff.
+            }
+        }
+        return "Bildschirmhelligkeit aktuell: nicht verfügbar";
     }
 
     /** Menü zu einer Kachel der Albumauswahl. Favoriten und Ähnliches haben nichts einzustellen. */
