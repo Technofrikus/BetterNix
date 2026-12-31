@@ -15,7 +15,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
 - Alte Nixplay-Fotos sind wiederhergestellt, ein Album je Jahr
 - Quer und hochkant, der Rahmen erkennt seine Lage selbst
-- Zweimal schnell klopfen zeigt das nächste Bild, zweimal mit etwa einer halben Sekunde Abstand schaltet die Anzeige ein oder aus
+- Zweimal schnell klopfen zeigt das nächste Bild. Zweimal langsam klopfen schaltet die Anzeige ein oder aus.
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
 - Eigenes Startlogo und eigene Bootanimation, danach öffnet sich eine Blende auf das erste Foto
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
@@ -276,8 +276,8 @@ Wichtigste daraus, OK oder Rechts öffnet sie:
 ### Klopfen
 
 - Zweimal schnell an eine beliebige Kante klopfen zeigt das nächste Bild, solange die Anzeige an ist.
-- Zweimal an eine beliebige Kante klopfen, mit etwa einer halben Sekunde Abstand, schaltet die Anzeige ein oder aus.
-  Beim Blättern liegen die Schläge höchstens 350 ms auseinander, beim Schalten 450 bis 750 ms. Bei offenem Menü
+- Zweimal langsam an eine beliebige Kante klopfen schaltet die Anzeige ein oder aus.
+  Beim Blättern liegen die Schläge höchstens 350 ms auseinander, beim Schalten 450 ms bis 1,2 Sekunden. Bei offenem Menü
   reagiert die Diashow nicht auf Klopfen.
 - Das Bild wechselt gut eine halbe Sekunde danach: Erst wenn Ruhe ist, steht fest, dass niemand am Rahmen hantiert
 - Der Lagesensor (Bosch BMA2xx) liefert höchstens alle 30 ms einen Wert, egal was man anfordert. Das reicht, weil der

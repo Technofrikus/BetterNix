@@ -40,7 +40,9 @@ public final class KnockTest {
         require(pair(3, 0, 0.27, 13) == Knock.Gesture.NEXT, "leiser zweiter Schlag beim Blättern");
         require(pair(3, 0, 0.27, 22) == Knock.Gesture.POWER, "leiser zweiter Schlag beim Schalten");
         require(pair(0, 3, 1, 18) == Knock.Gesture.NONE, "uneindeutiger Abstand");
-        require(pair(0, 3, 1, 32) == Knock.Gesture.NONE, "zwei weit auseinanderliegende Einzelschläge");
+        require(pair(0, 3, 1, 38) == Knock.Gesture.POWER, "Schalten bei rund einer Sekunde Abstand");
+        require(pair(0, 3, 1, 45) == Knock.Gesture.POWER, "Schalten bei 1,2 Sekunden Abstand");
+        require(pair(0, 3, 1, 46) == Knock.Gesture.NONE, "zwei weit auseinanderliegende Einzelschläge");
         require(pair(0, 3, 0.27, 9) == Knock.Gesture.NONE, "frühes Nachschwingen zählt nicht");
         require(pair(0, 0.8, 1, 13) == Knock.Gesture.NONE, "erster Schlag braucht die volle Schwelle");
         System.out.println("Klopferkennung ok");
@@ -48,7 +50,7 @@ public final class KnockTest {
 
     private static Knock.Gesture pair(double x, double z, double secondStrength, int secondSample) {
         Knock knock = new Knock();
-        for (int i = 0; i < 50; i++) {
+        for (int i = 0; i < 75; i++) {
             double strength = 0;
             if (i == 5) {
                 strength = 1;

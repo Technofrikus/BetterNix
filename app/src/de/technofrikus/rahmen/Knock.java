@@ -19,7 +19,7 @@ final class Knock {
     private static final long MIN_WEAK_SECOND_GAP_MS = 180;
     private static final long MAX_FAST_GAP_MS = 350;
     private static final long MIN_SLOW_GAP_MS = 450;
-    private static final long MAX_SLOW_GAP_MS = 750;
+    private static final long MAX_SLOW_GAP_MS = 1_200;
     private static final long HIT_WINDOW_MS = 150;
     private static final double MIN_FAST_STRENGTH_WITH_ECHO = 2.5;
     /** Kommt so lange kein Schlag mehr, ist das Klopfen vorbei. */
