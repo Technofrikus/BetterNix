@@ -16,7 +16,10 @@ public final class KnockTest {
         for (String line : Files.readAllLines(Paths.get(args[0]))) {
             String[] v = line.split(",");
             long now = Long.parseLong(v[0]);
-            if (knock.feed(Double.parseDouble(v[1]), Double.parseDouble(v[2]), Double.parseDouble(v[3]), now)) {
+            Knock.Gesture gesture = knock.feed(Double.parseDouble(v[1]), Double.parseDouble(v[2]),
+                    Double.parseDouble(v[3]), now);
+            require(gesture != Knock.Gesture.POWER, "Aufnahme enthält kein langsames Doppelklopfen");
+            if (gesture != Knock.Gesture.NONE) {
                 found.add(now);
             }
         }
@@ -27,10 +30,37 @@ public final class KnockTest {
         Knock single = new Knock();
         boolean knocked = false;
         for (int i = 0; i < 60; i++) {
-            knocked |= single.feed(0, 0, i == 10 ? 6 : 9.8, i * 30);
+            knocked |= single.feed(0, 0, i == 10 ? 6 : 9.8, i * 30) != Knock.Gesture.NONE;
         }
         require(!knocked, "ein kurzer einzelner Schlag zählt nicht");
+        require(pair(0, 3, 1, 13) == Knock.Gesture.NEXT, "schnelles Doppelklopfen oben");
+        require(pair(3, 0, 1, 13) == Knock.Gesture.NEXT, "schnelles Doppelklopfen seitlich");
+        require(pair(0, 3, 1, 22) == Knock.Gesture.POWER, "langsames Doppelklopfen oben");
+        require(pair(-3, 0, 1, 28) == Knock.Gesture.POWER, "langsames Doppelklopfen seitlich");
+        require(pair(3, 0, 0.27, 13) == Knock.Gesture.NEXT, "leiser zweiter Schlag beim Blättern");
+        require(pair(3, 0, 0.27, 22) == Knock.Gesture.POWER, "leiser zweiter Schlag beim Schalten");
+        require(pair(0, 3, 1, 18) == Knock.Gesture.NONE, "uneindeutiger Abstand");
+        require(pair(0, 3, 1, 32) == Knock.Gesture.NONE, "zwei weit auseinanderliegende Einzelschläge");
+        require(pair(0, 3, 0.27, 9) == Knock.Gesture.NONE, "frühes Nachschwingen zählt nicht");
+        require(pair(0, 0.8, 1, 13) == Knock.Gesture.NONE, "erster Schlag braucht die volle Schwelle");
         System.out.println("Klopferkennung ok");
+    }
+
+    private static Knock.Gesture pair(double x, double z, double secondStrength, int secondSample) {
+        Knock knock = new Knock();
+        for (int i = 0; i < 50; i++) {
+            double strength = 0;
+            if (i == 5) {
+                strength = 1;
+            } else if (i == secondSample) {
+                strength = secondStrength;
+            }
+            Knock.Gesture gesture = knock.feed(strength * x, 0, strength * z, i * 30);
+            if (gesture != Knock.Gesture.NONE) {
+                return gesture;
+            }
+        }
+        return Knock.Gesture.NONE;
     }
 
     private static void require(boolean ok, String what) {

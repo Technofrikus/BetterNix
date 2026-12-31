@@ -15,7 +15,7 @@ funktionieren. Stand: 27.12.2026, Proof of Concept.
 - Alben, Favoriten und ausgeblendete Bilder per Fernbedienung, neue Alben per QR-Code
 - Alte Nixplay-Fotos sind wiederhergestellt, ein Album je Jahr
 - Quer und hochkant, der Rahmen erkennt seine Lage selbst
-- Zweimal aufs Gehäuse klopfen zeigt das nächste Bild
+- Zweimal schnell klopfen zeigt das nächste Bild, zweimal mit etwa einer halben Sekunde Abstand schaltet die Anzeige ein oder aus
 - Bildschirm dunkel ohne Bewegung und in der Nachtruhe, Helligkeit nach Sonnenstand
 - Eigenes Startlogo und eigene Bootanimation, danach öffnet sich eine Blende auf das erste Foto
 - Lokales Git-Repository ohne Backup, Signaturschlüssel und Album-Links
@@ -275,8 +275,10 @@ Wichtigste daraus, OK oder Rechts öffnet sie:
 
 ### Klopfen
 
-- Zweimal aufs Gehäuse klopfen zeigt das nächste Bild, nicht bei offenem Menü oder dunklem Bildschirm. Klopfen weckt
-  nicht, sonst ginge nachts bei jedem Stoß das Licht an
+- Zweimal schnell an eine beliebige Kante klopfen zeigt das nächste Bild, solange die Anzeige an ist.
+- Zweimal an eine beliebige Kante klopfen, mit etwa einer halben Sekunde Abstand, schaltet die Anzeige ein oder aus.
+  Beim Blättern liegen die Schläge höchstens 350 ms auseinander, beim Schalten 450 bis 750 ms. Bei offenem Menü
+  reagiert die Diashow nicht auf Klopfen.
 - Das Bild wechselt gut eine halbe Sekunde danach: Erst wenn Ruhe ist, steht fest, dass niemand am Rahmen hantiert
 - Der Lagesensor (Bosch BMA2xx) liefert höchstens alle 30 ms einen Wert, egal was man anfordert. Das reicht, weil der
   Rahmen nachschwingt. Zweimal und dreimal Klopfen lassen sich deshalb aber nicht sicher unterscheiden
@@ -293,12 +295,12 @@ Wichtigste daraus, OK oder Rechts öffnet sie:
 - „Aus ohne Bewegung“: Bewegung oder eine Taste weckt. Hat der Bewegungsmelder seit dem Start noch nie etwas gemeldet,
   bleibt das Bild an, er könnte ja defekt sein. Stand unten im Zahnrad-Menü
 - „Nachtruhe ab“ (18 bis 2 Uhr oder aus) und „Nachtruhe bis“ (4 bis 10 Uhr) in halben Stunden: Bewegung weckt nicht, eine Taste weckt für 10 Minuten. Am Ende geht der Rahmen von selbst an
-- Mit Ein/Aus ausgeschaltet bleibt er dunkel, bis jemand eine Taste drückt
+- Mit Ein/Aus ausgeschaltet bleibt er dunkel, bis jemand eine Taste drückt oder zweimal mit Abstand klopft
 - Bewegungsmelder: ioctl auf `/dev/motion0`, `0x4702` ein, `0x4703` aus, dann liefert Lesen ein Byte, ungleich 0 bei
   Bewegung (aus Nixplays `libgpio_jni.so`). Android selbst kennt den Sensor nicht
 
-**Standby** zeigt Schwarz und schaltet die Hintergrundbeleuchtung ganz aus. Der Prozessor läuft weiter, ist dabei aber
-fast untätig (Last um 0,1), deshalb wecken Fernbedienung und Bewegungsmelder.
+**Standby** zeigt Schwarz und schaltet die Hintergrundbeleuchtung ganz aus. Mit aktivem Lagesensor bleibt Android
+für die Klopferkennung im Vordergrundbetrieb. Fernbedienung und Bewegungsmelder bleiben ebenfalls verfügbar.
 
 **Hilfs-App „Rahmen-Licht“ (`app/licht/`, Paket `de.technofrikus.licht`):** schreibt
 `/sys/class/backlight/backlight/brightness`, das dürfen nur root und `system`. Sie läuft als `android.uid.system`, weil

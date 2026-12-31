@@ -91,16 +91,18 @@ public class MainActivity extends Activity {
         @Override
         public void onSensorChanged(SensorEvent event) {
             if (tilt.feed(event.values[0], event.values[1], SystemClock.elapsedRealtime())) {
+                knock.reset();
                 Log.i(TAG, "Lage: " + tilt.turn());
                 settings.setLastTurn(tilt.turn());
                 applyTurn();
             }
-            boolean knocked = knock.feed(event.values[0], event.values[1], event.values[2], event.timestamp / 1_000_000);
+            Knock.Gesture gesture = knock.feed(event.values[0], event.values[1],
+                    event.values[2], event.timestamp / 1_000_000);
             if (!knock.summary().isEmpty()) {
-                Log.i(TAG, "Klopfen: " + knock.summary() + (knocked ? ", erkannt" : ", verworfen"));
+                Log.i(TAG, "Klopfen: " + knock.summary() + ", " + gesture);
             }
-            if (knocked) {
-                onKnock();
+            if (gesture != Knock.Gesture.NONE) {
+                onKnock(gesture);
             }
         }
 
@@ -155,6 +157,7 @@ public class MainActivity extends Activity {
     private final DisplayTime displayTime = new DisplayTime();
     /** Die Hilfs-App hat die Beleuchtung unter das gestellt, was Android kennt. */
     private boolean lowered;
+    private boolean knockAvailable;
     private boolean wifiAdb;
     /** Zuletzt an die Hilfs-App gemeldete Startstufe. */
     private int remembered;
@@ -320,7 +323,8 @@ public class MainActivity extends Activity {
         visible = true;
         power.key();
         SensorManager sensors = (SensorManager) getSystemService(SENSOR_SERVICE);
-        sensors.registerListener(sensorListener, sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SENSOR_US);
+        knockAvailable = sensors.registerListener(sensorListener,
+                sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), SENSOR_US);
         applyBrightness();
         show(deck.current() == null ? 1 : 0);
     }
@@ -329,6 +333,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         visible = false;
         ((SensorManager) getSystemService(SENSOR_SERVICE)).unregisterListener(sensorListener);
+        knock.reset();
         schedule();
         super.onPause();
     }
@@ -426,13 +431,18 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    /** Zweimal Klopfen zeigt das nächste Bild. Weckt nicht, sonst ginge nachts bei jedem Stoß das Licht an. */
-    private void onKnock() {
-        if (power.isAsleep() || overlayOpen()) {
+    private void onKnock(Knock.Gesture gesture) {
+        if (overlayOpen()) {
             return;
         }
-        power.key();
-        show(1);
+        if (gesture == Knock.Gesture.POWER) {
+            if (!power.key()) {
+                power.switchOff();
+            }
+        } else if (!power.isAsleep()) {
+            power.key();
+            show(1);
+        }
     }
 
     private void onSlideshowKey(int code, boolean ok) {
@@ -850,7 +860,10 @@ public class MainActivity extends Activity {
             closeOverlays();
             if (visible) {
                 applyBacklight();
-                backlight.display(false);
+                // Android muss für Klopfen zum Einschalten weiter Sensorwerte liefern.
+                if (!knockAvailable) {
+                    backlight.display(false);
+                }
             }
         } else {
             // Bewegung und Ende der Nachtruhe kommen auch bei pausierter Activity.
