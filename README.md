@@ -1,6 +1,6 @@
-# Nixplay Seed 13" mit eigener Software
+# BetterNix
 
-Eigene App auf einem Nixplay Seed 13" statt der Nixplay-Oberfläche. Das originale
+BetterNix ist eine eigene Software für Nixplay-Bilderrahmen, derzeit für den Nixplay Seed 13". Die App ersetzt die Nixplay-Oberfläche. Das originale
 Android bleibt erhalten, weil dort alle Treiber (Display, WLAN, Ton, Infrarot)
 funktionieren. Stand: 27.12.2026, Proof of Concept.
 
