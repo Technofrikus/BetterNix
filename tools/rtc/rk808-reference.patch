@@ -1,0 +1,73 @@
+--- a/drivers/mfd/rk808.c
++++ b/drivers/mfd/rk808.c
+@@ -838,21 +838,63 @@
+ }
+ 
++/* Experimental RK808 only. Never persist the request or arm at boot. */
++#include <linux/jiffies.h>
++#include <linux/moduleparam.h>
++
++static unsigned long frame_deadline;
++
++static int frame_request(const char *val, const struct kernel_param *kp)
++{
++	xchg(&frame_deadline, 0UL);
++	if (sysfs_streq(val, "cancel"))
++		return 0;
++	if (system_state != SYSTEM_RUNNING || !sysfs_streq(val, "scheduled"))
++		return -EINVAL;
++	WRITE_ONCE(frame_deadline, jiffies + 30UL * HZ);
++	return 0;
++}
++
++static const struct kernel_param_ops frame_ops = {
++	.set = frame_request,
++};
++module_param_cb(frame_rtc_once, &frame_ops, NULL, 0200);
++
++static bool frame_keep_alarm(struct rk808 *rk)
++{
++	unsigned long until = xchg(&frame_deadline, 0UL);
++	unsigned int mask, ctrl, pending;
++
++	if (!until || system_state != SYSTEM_POWER_OFF ||
++	    rk->variant != RK808_ID || !time_before(jiffies, until))
++		return false;
++	if (regmap_read(rk->regmap, RK808_INT_STS_MSK_REG1, &mask) ||
++	    regmap_read(rk->regmap, RK808_RTC_INT_REG, &ctrl) ||
++	    regmap_read(rk->regmap, RK808_INT_STS_REG1, &pending))
++		return false;
++	return !(mask & BIT(5)) && (ctrl & BIT(3)) && !(pending & BIT(5));
++}
++
+ static void rk808_syscore_shutdown(void)
+ {
+ 	int ret;
+ 	struct rk808 *rk808 = i2c_get_clientdata(rk808_i2c_client);
+ 
+ 	if (!rk808) {
+ 		dev_warn(&rk808_i2c_client->dev,
+ 			 "have no rk808, so do nothing here\n");
+ 		return;
+ 	}
+ 
+-	/* close rtc int when power off */
+-	regmap_update_bits(rk808->regmap,
+-			   RK808_INT_STS_MSK_REG1,
+-			   (0x3 << 5), (0x3 << 5));
+-	regmap_update_bits(rk808->regmap,
+-			   RK808_RTC_INT_REG,
+-			   (0x3 << 2), (0x0 << 2));
++	/* Always disable periodic interrupts. Never enable a disabled alarm. */
++	if (!frame_keep_alarm(rk808) ||
++	    regmap_update_bits(rk808->regmap, RK808_INT_STS_MSK_REG1,
++			       BIT(6), BIT(6)) ||
++	    regmap_update_bits(rk808->regmap, RK808_RTC_INT_REG, BIT(2), 0)) {
++		regmap_update_bits(rk808->regmap,
++				   RK808_INT_STS_MSK_REG1,
++				   (0x3 << 5), (0x3 << 5));
++		regmap_update_bits(rk808->regmap,
++				   RK808_RTC_INT_REG,
++				   (0x3 << 2), (0x0 << 2));
++	}
+ 	/*
